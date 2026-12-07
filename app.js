@@ -47,7 +47,7 @@
   /* ---------- Szerverhívás ---------- */
   async function post(fnName, body, retried){
     const t = await needToken();
-    const r = await fetch(`${C.functionsBase}/${fnName}`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + t }, body: JSON.stringify(body) });
+    const r = await fetch(`${C.functionsBase}/app-gw?fn=${fnName}`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + t }, body: JSON.stringify(body) });
     const txt = await r.text();
     if (r.status === 401 && !retried){ idToken = null; return post(fnName, body, true); }
     return txt;
