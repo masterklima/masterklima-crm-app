@@ -27,18 +27,36 @@
 
   /* ---------- Google-belépés ---------- */
   const b64 = s => JSON.parse(decodeURIComponent(escape(atob(s.replace(/-/g, '+').replace(/_/g, '/')))));
-  function setToken(t){ idToken = t; try { tokenExp = b64(t.split('.')[1]).exp * 1000; } catch { tokenExp = Date.now() + 50 * 60e3; } tokenWaiters.splice(0).forEach(f => f(t)); }
+  function setToken(t, exp){ idToken = t; tokenExp = exp || Date.now() + 50 * 60e3; tokenWaiters.splice(0).forEach(f => f(t)); }
+  /* „Bejelentkezve maradok”: a Google-belépés után a szerver egy 30 napos app-munkamenetet ad (mks.…), ezt a telefon megjegyzi.
+     Jelszót, Google-tokent nem tárolunk; a munkamenet csak ehhez az apphoz jó, és a fiók kikapcsolásával azonnal érvénytelen. */
+  const SESS_KEY = 'mk-session';
+  function sessLoad(){ try { const o = JSON.parse(localStorage.getItem(SESS_KEY) || 'null'); return o && o.t && o.exp > Date.now() + 60e3 ? o : null; } catch { return null; } }
+  function sessClear(){ try { localStorage.removeItem(SESS_KEY); } catch {} }
+  const remember = () => { const cb = document.getElementById('mkRemember'); return cb ? cb.checked : true; };
+  async function onGoogle(cred){
+    try {
+      const r = await fetch(`${C.functionsBase}/app-gw?fn=session`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + cred }, body: JSON.stringify({ remember: remember() }) });
+      const d = await r.json();
+      if (!r.ok || !d.session) throw new Error(d.error || 'session');
+      const exp = Date.now() + d.days * 864e5;
+      if (remember()) try { localStorage.setItem(SESS_KEY, JSON.stringify({ t: d.session, exp, email: d.email })); } catch {}
+      setToken(d.session, exp);
+    } catch { let exp; try { exp = b64(cred.split('.')[1]).exp * 1000; } catch { exp = 0; } setToken(cred, exp || undefined); }
+    if (!window.__mkStarted) start();
+  }
   function gisInit(){
     google.accounts.id.initialize({ client_id: C.googleClientId, auto_select: true, cancel_on_tap_outside: false, use_fedcm_for_prompt: true,
-      callback: r => { setToken(r.credential); if (!window.__mkStarted) start(); } });
+      callback: r => onGoogle(r.credential) });
   }
   function needToken(){
     if (idToken && Date.now() < tokenExp - 120e3) return Promise.resolve(idToken);
+    const s = sessLoad(); if (s){ setToken(s.t, s.exp); return Promise.resolve(s.t); }
     return new Promise(res => { tokenWaiters.push(res); try { google.accounts.id.prompt(); } catch {} showLogin(true); });
   }
   function showLogin(soft){
     let el = document.getElementById('mkLogin');
-    if (!el){ el = document.createElement('div'); el.id = 'mkLogin'; el.innerHTML = '<div class="box"><b>Masterklima CRM</b><p>Lépj be a céges Google-fiókoddal.</p><div id="mkBtn"></div><p class="s">Csak a Tamás által felvett fiókok férnek hozzá.</p></div>'; document.body.appendChild(el);
+    if (!el){ el = document.createElement('div'); el.id = 'mkLogin'; el.innerHTML = '<div class="box"><b>Masterklima CRM</b><p>Lépj be a céges Google-fiókoddal.</p><div id="mkBtn"></div><label class="s" style="display:flex;gap:8px;align-items:center;justify-content:center;margin-top:12px;font-size:15px"><input type="checkbox" id="mkRemember" checked style="width:20px;height:20px"> Bejelentkezve maradok 30 napig</label><p class="s">Csak a Tamás által felvett fiókok férnek hozzá.</p></div>'; document.body.appendChild(el);
       google.accounts.id.renderButton(el.querySelector('#mkBtn'), { theme: 'filled_black', size: 'large', text: 'signin_with', locale: 'hu' }); }
     el.style.display = 'flex';
     if (soft) tokenWaiters.push(() => { el.style.display = 'none'; });
@@ -49,20 +67,20 @@
     const t = await needToken();
     const r = await fetch(`${C.functionsBase}/app-gw?fn=${fnName}`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + t }, body: JSON.stringify(body) });
     const txt = await r.text();
-    if (r.status === 401 && !retried){ idToken = null; return post(fnName, body, true); }
+    if (r.status === 401 && !retried){ if (String(t).startsWith('mks.')) sessClear(); idToken = null; return post(fnName, body, true); }
     return txt;
   }
   // Fotók: külön Apps Script „fotó API” adja vissza a Drive-képeket (csak olvasás). A bélyegképeket a telefon is megjegyzi.
-  async function photoApi(action, ids){
+  async function photoApi(body){
     if (!C.photoApi) return JSON.stringify({ error: 'A fotók még nincsenek bekötve.' });
-    const key = 'ph-' + action + ':' + ids.join(',');
-    if (action === 'thumbs'){ const hit = await cacheGet(key).catch(() => null); if (hit) return hit.v; }
+    const key = body.action === 'thumbs' ? 'ph-thumbs:' + (body.ids || []).join(',') : null;
+    if (key){ const hit = await cacheGet(key).catch(() => null); if (hit) return hit.v; }
     try {
-      const r = await fetch(C.photoApi, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ token: await needToken(), action, ids }) });
+      const r = await fetch(C.photoApi, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(Object.assign({ token: await needToken() }, body)) });
       const txt = await r.text();
-      if (action === 'thumbs' && !/"error"/.test(txt.slice(0, 20))) cachePut(key, txt).catch(() => {});
+      if (key && !/"error"/.test(txt.slice(0, 20))) cachePut(key, txt).catch(() => {});
       return txt;
-    } catch (e) { throw new Error('Nincs internetkapcsolat a fotókhoz.'); }
+    } catch (e) { throw new Error('Nincs internetkapcsolat.'); }
   }
   const J = x => (typeof x === 'string' ? JSON.parse(x) : x);
   const notAvail = what => JSON.stringify({ error: what + ' az új appban még nem érhető el – a régi (Apps Script) linken működik.' });
@@ -85,7 +103,8 @@
   const NOT_YET = { crmMailList: 'A levelezés', crmMailThread: 'A levelezés', crmDocGenerate: 'A dokumentumgenerálás', crmDocUrl: 'A dokumentumok' };
 
   async function run(name, args){
-    if (name === 'crmThumbs' || name === 'crmPhoto') return photoApi(name === 'crmThumbs' ? 'thumbs' : 'full', name === 'crmThumbs' ? J(args[0]) : [args[0]]);
+    if (name === 'crmThumbs' || name === 'crmPhoto') return photoApi({ action: name === 'crmThumbs' ? 'thumbs' : 'full', ids: name === 'crmThumbs' ? J(args[0]) : [args[0]] });
+    if (name === 'crmMailApi') return photoApi(J(args[0]));
     if (NOT_YET[name]) return notAvail(NOT_YET[name]);
     const m = MAP[name]; if (!m) return JSON.stringify({ error: 'Ismeretlen művelet: ' + name });
     const c = m(...args), key = c.key || (name + ':' + JSON.stringify(args));
@@ -172,9 +191,12 @@
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
   window.addEventListener('load', () => {
     if (!window.google || !google.accounts){ // nincs net az induláskor: tárolt felület, ha van
-      cacheGet('ui').then(h => { if (h){ idToken = 'offline'; tokenExp = Date.now() + 3600e3; start(); } else document.getElementById('mkMsg').textContent = 'Az első indításhoz internet kell.'; });
+      cacheGet('ui').then(h => { if (h){ idToken = (sessLoad() || {}).t || 'offline'; tokenExp = Date.now() + 3600e3; start(); } else document.getElementById('mkMsg').textContent = 'Az első indításhoz internet kell.'; });
       return;
     }
-    gisInit(); google.accounts.id.prompt(); showLogin();
+    gisInit();
+    const s = sessLoad();
+    if (s){ setToken(s.t, s.exp); start(); return; }
+    google.accounts.id.prompt(); showLogin();
   });
 })();
