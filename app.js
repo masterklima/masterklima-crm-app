@@ -52,6 +52,18 @@
     if (r.status === 401 && !retried){ idToken = null; return post(fnName, body, true); }
     return txt;
   }
+  // Fotók: külön Apps Script „fotó API” adja vissza a Drive-képeket (csak olvasás). A bélyegképeket a telefon is megjegyzi.
+  async function photoApi(action, ids){
+    if (!C.photoApi) return JSON.stringify({ error: 'A fotók még nincsenek bekötve.' });
+    const key = 'ph-' + action + ':' + ids.join(',');
+    if (action === 'thumbs'){ const hit = await cacheGet(key).catch(() => null); if (hit) return hit.v; }
+    try {
+      const r = await fetch(C.photoApi, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ token: await needToken(), action, ids }) });
+      const txt = await r.text();
+      if (action === 'thumbs' && !/"error"/.test(txt.slice(0, 20))) cachePut(key, txt).catch(() => {});
+      return txt;
+    } catch (e) { throw new Error('Nincs internetkapcsolat a fotókhoz.'); }
+  }
   const J = x => (typeof x === 'string' ? JSON.parse(x) : x);
   const notAvail = what => JSON.stringify({ error: what + ' az új appban még nem érhető el – a régi (Apps Script) linken működik.' });
 
@@ -70,9 +82,10 @@
     crmList:          json => { const b = J(json); const ro = /^(today|cal_drafts|settings|cleanup_list|stock_list|geo_list|customer_lookup|lists?|.*_list)$/.test(b.action || ''); return { fn: 'crm-lists', body: b, read: ro, write: ro ? null : 'list' }; },
     crmCal:           json => { const b = J(json); return { fn: 'crm-cal', body: b, read: b.action === 'search' }; },
   };
-  const NOT_YET = { crmMailList: 'A levelezés', crmMailThread: 'A levelezés', crmDocGenerate: 'A dokumentumgenerálás', crmDocUrl: 'A dokumentumok', crmThumbs: 'A Drive-fotók' };
+  const NOT_YET = { crmMailList: 'A levelezés', crmMailThread: 'A levelezés', crmDocGenerate: 'A dokumentumgenerálás', crmDocUrl: 'A dokumentumok' };
 
   async function run(name, args){
+    if (name === 'crmThumbs' || name === 'crmPhoto') return photoApi(name === 'crmThumbs' ? 'thumbs' : 'full', name === 'crmThumbs' ? J(args[0]) : [args[0]]);
     if (NOT_YET[name]) return notAvail(NOT_YET[name]);
     const m = MAP[name]; if (!m) return JSON.stringify({ error: 'Ismeretlen művelet: ' + name });
     const c = m(...args), key = c.key || (name + ':' + JSON.stringify(args));
