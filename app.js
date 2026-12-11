@@ -99,6 +99,8 @@
     crmProtocolSave:  json => ({ fn: 'crm-api', body: Object.assign(J(json), { action: 'protocol_save' }), write: 'protocol' }),
     crmList:          json => { const b = J(json); const ro = /^(today|cal_drafts|settings|cleanup_list|stock_list|geo_list|customer_lookup|lists?|.*_list)$/.test(b.action || ''); return { fn: 'crm-lists', body: b, read: ro, write: ro ? null : 'list' }; },
     crmCal:           json => { const b = J(json); return { fn: 'crm-cal', body: b, read: b.action === 'search' }; },
+    // klímánkénti adatlap, F-gáz napló, ügyfélzóna-link (crm-units); a mentések net nélkül sorba kerülnek
+    crmUnits:         json => { const b = J(json); const ro = /^(list|for_job|portal_requests|fgas_log)$/.test(b.action || '') || (b.action === 'portal_token' && !b.create && !b.revoke); return { fn: 'crm-units', body: b, read: ro, write: ro ? null : 'units', key: ro ? 'units:' + JSON.stringify(b) : undefined }; },
   };
   const NOT_YET = { crmMailList: 'A levelezés', crmMailThread: 'A levelezés', crmDocGenerate: 'A dokumentumgenerálás', crmDocUrl: 'A dokumentumok' };
 
