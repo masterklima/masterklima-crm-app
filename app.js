@@ -187,8 +187,9 @@
     try { me = JSON.parse(await run('crmTech', [JSON.stringify({ action: 'me' })])); if (me.error) throw new Error(me.error); }
     catch (e) { document.getElementById('mkMsg').textContent = e.message; sessClear(); idToken = null; window.__mkStarted = false; showLogin(); return; }
     const lg = document.getElementById('mkLogin'); if (lg) lg.style.display = 'none';
-    if (me.role === 'technician'){
-      await window.MKTech.start(me); netListeners(); badge(); updateQueueBadge(); flushQueue(); cachePrune();
+    const as = me.role === 'admin' ? new URLSearchParams(location.search).get('technik') : null; // napr. ?technik=Tím 1 – náhľad pre vedenie
+    if (me.role === 'technician' || as){
+      await window.MKTech.start(as ? Object.assign({}, me, { name: 'Náhľad technika – ' + as }) : me, as); netListeners(); badge(); updateQueueBadge(); flushQueue(); cachePrune();
       if (navigator.onLine) { const d = me.today; const next = n => { const x = new Date(d + 'T12:00:00'); x.setDate(x.getDate() + n); return x.toISOString().slice(0, 10); }; for (let i = 0; i <= C.offlineDaysAhead; i++) run('crmTech', [JSON.stringify({ action: 'calendar', start: next(i), days: 1 })]).catch(() => {}); }
       return;
     }
@@ -196,10 +197,11 @@
     catch (e) { const hit = await cacheGet('ui'); if (!hit) { document.getElementById('mkMsg').textContent = e.message; showLogin(); return; } html = hit.v; offlineBadge(true); }
     window.__mkRunner = makeRunner;
     const gis = window.google && window.google.accounts;
-    const inject = `<script>${shimSrc}<\/script><link rel="manifest" href="manifest.webmanifest"><meta name="theme-color" content="#111111"><link rel="apple-touch-icon" href="icon-192.png"><script src="tech.js"><\/script>`;
+    const inject = `<script>${shimSrc}<\/script><link rel="manifest" href="manifest.webmanifest"><meta name="theme-color" content="#111111"><link rel="apple-touch-icon" href="icon-192.png"><script src="tech.js" defer><\/script>`;
     html = html.replace(/<head>/i, '<head>' + inject);
     document.open(); document.write(html); document.close();
     if (gis) window.google.accounts = gis;      // a belépés a felület alatt is megmarad
+    await new Promise(r => { const f = () => document.body ? r() : setTimeout(f, 20); f(); });
     netListeners(); badge(); updateQueueBadge(); flushQueue(); cachePrune();
     prefetch();
   }
