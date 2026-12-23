@@ -371,7 +371,7 @@
 const add = e => { e.stopPropagation(); const s = document.querySelector('.mc-d.sel'); newDay = s ? s.dataset.mday : null; reset(); push(scrNew); };
     plus.addEventListener('click', add); document.body.appendChild(plus);
     // + aj v hlavičke vybraného dňa (panel dole v mesačnom pohľade)
-    const inDay = () => document.querySelectorAll('.mc-ph > div').forEach(d => { if (d.querySelector('[data-tnew],[data-mnew]')) return; const b = document.createElement('button'); b.type = 'button'; b.dataset.tnew = ''; b.textContent = '+'; b.setAttribute('aria-label', 'Nová udalosť v tento deň'); b.addEventListener('click', add); d.prepend(b); });
+    const inDay = () => document.querySelectorAll('.mc-ph > div').forEach(d => { if (d.querySelector('[data-tnew],[data-mnew]')) return; const b = document.createElement('button'); b.type = 'button'; b.dataset.tnew = ''; b.textContent = '+'; b.style.fontSize = '30px'; b.style.lineHeight = '1'; b.setAttribute('aria-label', 'Nová udalosť v tento deň'); b.addEventListener('click', add); d.prepend(b); });
     new MutationObserver(inDay).observe(document.body, { childList: true, subtree: true }); inDay();
     window.__calFresh = () => window.__showCal && window.__showCal(true);
   }
