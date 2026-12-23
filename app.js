@@ -224,7 +224,7 @@
     const oe = window.onerror; window.onerror = (m, ...a) => /ResizeObserver/.test(String(m)) ? true : oe ? oe(m, ...a) : false; // neškodné hlásenie prehliadača neukazujeme
   }
   /* ---------- Nová verzia + odhlásenie ---------- */
-  const VER = '2026-12-23.12';
+  const VER = '2026-12-23.13';
   async function checkVersion(force){
     try { const v = (await (await fetch('version.json?' + Date.now(), { cache: 'no-store' })).json()).v; if (v === VER) return false;
       let b = document.getElementById('mkVer'); if (!b){ b = document.createElement('button'); b.id = 'mkVer'; b.type = 'button'; b.textContent = 'Nová verzia – ťukni a obnov'; b.style.cssText = 'position:fixed;left:50%;transform:translateX(-50%);top:calc(8px + env(safe-area-inset-top));z-index:9998;background:#17683a;color:#fff;border:0;border-radius:24px;padding:12px 18px;font:600 15px Inter,system-ui,sans-serif;box-shadow:0 4px 14px #0005;cursor:pointer'; b.onclick = window.__mkReload; document.body.appendChild(b); } return true;
