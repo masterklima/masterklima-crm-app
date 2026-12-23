@@ -104,15 +104,17 @@
     crmUnits:         json => { const b = J(json); const ro = /^(list|for_job|portal_requests|fgas_log)$/.test(b.action || '') || (b.action === 'portal_token' && !b.create && !b.revoke); return { fn: 'crm-units', body: b, read: ro, write: ro ? null : 'units', key: ro ? 'units:' + JSON.stringify(b) : undefined }; },
   };
   // technici + spoločný pracovný list (crm-tech), dokumenty (crm-docs)
-  MAP.crmTech = json => { const b = J(json), a = b.action; const ro = /^(me|calendar|cals|open|event_sheet|sheet|card)$/.test(a) || (a === 'version' && !b.pdf) || (a === 'stock' && !b.op);
-    const wr = { save: 'protocol', photo_add: 'photo', photo_del: 'delete', serial_fix: 'units', event_new: 'list' }[a] || (a === 'stock' && b.op ? 'list' : null);
+  MAP.crmTech = json => { const b = J(json), a = b.action; const ro = /^(me|calendar|cals|open|event_sheet|event_extra|sheet|card)$/.test(a) || (a === 'version' && !b.pdf) || (a === 'stock' && !b.op);
+    const wr = { save: 'protocol', photo_add: 'photo', photo_del: 'delete', serial_fix: 'units', event_new: 'list', event_note: 'list' }[a] || (a === 'stock' && b.op ? 'list' : null);
     return { fn: 'crm-tech', body: b, read: ro, write: wr, key: ro ? (a === 'open' ? 'tsheet-ev:' + b.id : a === 'sheet' ? 'tsheet:' + b.job_id : 'tech:' + JSON.stringify(b)) : undefined }; };
   MAP.crmDocGenerate = id => ({ fn: 'crm-docs', body: { action: 'generate', job_id: id } });
   MAP.crmDocUrl = json => ({ fn: 'crm-docs', body: Object.assign(J(json), { action: 'doc_url' }) });
   const NOT_YET = { crmMailList: 'Pošta', crmMailThread: 'Pošta' };
 
   // farba kalendára ako v Google (samotná udalosť môže mať vlastnú farbu, tá platí iba pre ňu)
-  const TEAM_COL = { 'Tím 1': '#F4511E', 'Tím 2': '#8E24AA', 'Tím 3': '#7CB342', 'Starý pracovný kalendár': '#4285F4', 'Obhliadka': '#A32929', 'Obhliadky / servis (vlastný kalendár)': '#039BE5' };
+  // blok poznámok z popisu neukazujeme dvakrát (v paneli má vlastné pole)
+  const noNote = t => String(t || '').replace(/🗒️ Poznámky:[\s\S]*?~ ~ ~\s*/g, '').trim();
+  const TEAM_COL = { 'Tím 1': '#4986E7', 'Tím 2': '#8E24AA', 'Tím 3': '#7CB342', 'Starý pracovný kalendár': '#9FE1E7', 'Obhliadka': '#A32929', 'Obhliadky / servis (vlastný kalendár)': '#A0DDE0' };
   let techTeam = null; // technik (alebo náhľad technika): kalendár ide cez crm-tech, kde platí 10 dní a pravidlo cien
   async function techCalendar(start, days){
     const t = await run('crmTech', [JSON.stringify(Object.assign({ action: 'calendar', start, days }, techTeam.as ? { as_team: techTeam.as } : {}))]), d = JSON.parse(t);
@@ -120,11 +122,11 @@
     const teams = []; d.events.forEach(e => { if (!teams.find(x => x.name === e.team)) teams.push({ name: e.team, color: TEAM_COL[e.team] || e.color }); });
     (d.cals || []).forEach(c => { if (!teams.find(x => x.name === c.name)) teams.push({ name: c.name, color: TEAM_COL[c.name] || '#777777' }); });
     teams.sort((a, b) => /^Tím/.test(b.name) - /^Tím/.test(a.name));
-    return JSON.stringify({ events: d.events.map(e => ({ id: e.id, calendarId: e.cal, team: e.team, color: e.color, title: e.title || '', author: e.author, description: e.description, location: e.location, start: e.start, end: e.end, allDay: e.allDay })), teams, missing: [], synced_at: d.synced_at });
+    return JSON.stringify({ events: d.events.map(e => ({ id: e.id, calendarId: e.cal, team: e.team, color: e.color, title: e.title || '', author: e.author, description: noNote(e.description), location: e.location, start: e.start, end: e.end, allDay: e.allDay })), teams, missing: [], synced_at: d.synced_at });
   }
   async function run(name, args){
     if (name === 'crmCalendar' && techTeam) return techCalendar(args[0], args[1]);
-    if (name === 'crmCalendar') { const d = JSON.parse(await call(name, args)); if (d.teams) ['Tím 1', 'Starý pracovný kalendár', 'Obhliadky / servis (vlastný kalendár)'].forEach(n => { if (!d.teams.find(t => t.name === n)) d.teams.push({ name: n }); }); (d.teams || []).forEach(t => { t.color = TEAM_COL[t.name] || t.color; }); return JSON.stringify(d); }
+    if (name === 'crmCalendar') { const d = JSON.parse(await call(name, args)); if (d.teams) ['Tím 1', 'Starý pracovný kalendár', 'Obhliadky / servis (vlastný kalendár)'].forEach(n => { if (!d.teams.find(t => t.name === n)) d.teams.push({ name: n }); }); (d.teams || []).forEach(t => { t.color = TEAM_COL[t.name] || t.color; }); (d.events || []).forEach(e => { e.description = noNote(e.description); }); return JSON.stringify(d); }
     return call(name, args);
   }
   async function call(name, args){
@@ -232,7 +234,7 @@
     const oe = window.onerror; window.onerror = (m, ...a) => /ResizeObserver/.test(String(m)) ? true : oe ? oe(m, ...a) : false; // neškodné hlásenie prehliadača neukazujeme
   }
   /* ---------- Nová verzia + odhlásenie ---------- */
-  const VER = '2026-12-23.22';
+  const VER = '2026-12-23.23';
   async function checkVersion(force){
     try { const v = (await (await fetch('version.json?' + Date.now(), { cache: 'no-store' })).json()).v; if (v === VER) return false;
       let b = document.getElementById('mkVer'); if (!b){ b = document.createElement('button'); b.id = 'mkVer'; b.type = 'button'; b.textContent = 'Nová verzia – ťukni a obnov'; b.style.cssText = 'position:fixed;left:50%;transform:translateX(-50%);top:calc(8px + env(safe-area-inset-top));z-index:9998;background:#17683a;color:#fff;border:0;border-radius:24px;padding:12px 18px;font:600 15px Inter,system-ui,sans-serif;box-shadow:0 4px 14px #0005;cursor:pointer'; b.onclick = window.__mkReload; document.body.appendChild(b); } return true;
