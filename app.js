@@ -119,7 +119,7 @@
     const c = m(...args), key = c.key || (name + ':' + JSON.stringify(args));
     if (c.write && !navigator.onLine) return queueWrite(c);
     try {
-      const txt = await post(c.fn, c.body);
+      const txt = errSk(await post(c.fn, c.body));
       if (c.read && !/^\s*\{\s*"error"/.test(txt)) cachePut(key, txt).catch(() => {});
       if (/sheet/.test(key) || c.write === 'protocol' || c.write === 'photo') rememberSheet(txt);
       return txt;
@@ -147,6 +147,9 @@
     }
     return JSON.stringify({ ok: true, queued: true });
   }
+  // chybové hlásenia funkcie crm-lists po slovensky
+  const ERR = {"Nincs ilyen ügyfél: ": "Zákazník neexistuje: ", "Nincs jogosultság.": "Nemáš oprávnenie.", "Hiányzik az ügyfél.": "Chýba zákazník.", "(nincs válasz)": "(bez odpovede)", "A befejezés a kezdés előtt van.": "Koniec je pred začiatkom.", "A cím kötelező.": "Názov je povinný.", "A cím és a szöveg kötelező.": "Názov a text sú povinné.", "A név kötelező.": "Meno je povinné.", "A név túl rövid.": "Meno je príliš krátke.", "A saját fiókodat nem teheted szerelővé vagy inaktívvá – kizárnád magad.": "Vlastný účet nemôžeš zmeniť na technika ani vypnúť – stratil by si prístup.", "A webshop nem érhető el (": "E-shop nie je dostupný (", "Az AI válasza nem értelmezhető.": "Odpoveď AI sa nedá spracovať.", "Az AI-javaslathoz még nincs beállítva az ANTHROPIC_API_KEY kulcs.": "Pre návrhy AI ešte nie je nastavený kľúč ANTHROPIC_API_KEY.", "Az AI-segédhez még nincs beállítva az ANTHROPIC_API_KEY kulcs a Supabase-ben.": "Pre AI pomocníka ešte nie je v Supabase nastavený kľúč ANTHROPIC_API_KEY.", "Az ügyfél nem ajánlhatja saját magát.": "Zákazník nemôže odporučiť sám seba.", "Ez az adat a szerelői felületen nem érhető el.": "Tento údaj nie je pre technikov dostupný.", "Hiányzik a kezdés.": "Chýba začiatok.", "Hiányzó adat.": "Chýba údaj.", "Hónap, csatorna és összeg kötelező.": "Mesiac, kanál a suma sú povinné.", "Ismeretlen eredmény.": "Neznámy výsledok.", "Munka és összeg kötelező.": "Práca a suma sú povinné.", "Érvénytelen e-mail-cím.": "Neplatná e-mailová adresa.", "Érvénytelen szerep.": "Neplatná rola.", "Érvénytelen állapot.": "Neplatný stav.", "Üres kérdés.": "Prázdna otázka."};
+  const errSk = txt => { if (!/^\s*\{\s*"error"/.test(txt)) return txt; try { const d = JSON.parse(txt); const k = Object.keys(ERR).find(k => String(d.error).startsWith(k)); if (k) d.error = String(d.error).replace(k, ERR[k]); return JSON.stringify(d); } catch { return txt; } };
   let flushing = false;
   async function flushQueue(){
     if (flushing || !navigator.onLine) return; flushing = true;
