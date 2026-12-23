@@ -368,7 +368,11 @@
     n.addEventListener('click', e => { const b = e.target.closest('[data-t]'); if (!b) return; if (b.dataset.t === 'cal') return window.__showCal && window.__showCal(true); reset(); push(b.dataset.t === 'box' ? scrStock : scrMe); });
     document.body.appendChild(n);
     const plus = document.createElement('button'); plus.type = 'button'; plus.className = 'mc-fab'; plus.textContent = '+'; plus.setAttribute('aria-label', 'Nová udalosť');
-    plus.addEventListener('click', e => { e.stopPropagation(); const s = document.querySelector('.mc-d.sel'); newDay = s ? s.dataset.mday : null; reset(); push(scrNew); }); document.body.appendChild(plus);
+const add = e => { e.stopPropagation(); const s = document.querySelector('.mc-d.sel'); newDay = s ? s.dataset.mday : null; reset(); push(scrNew); };
+    plus.addEventListener('click', add); document.body.appendChild(plus);
+    // + aj v hlavičke vybraného dňa (panel dole v mesačnom pohľade)
+    const inDay = () => document.querySelectorAll('.mc-ph > div').forEach(d => { if (d.querySelector('[data-tnew],[data-mnew]')) return; const b = document.createElement('button'); b.type = 'button'; b.dataset.tnew = ''; b.textContent = '+'; b.setAttribute('aria-label', 'Nová udalosť v tento deň'); b.addEventListener('click', add); d.prepend(b); });
+    new MutationObserver(inDay).observe(document.body, { childList: true, subtree: true }); inDay();
     window.__calFresh = () => window.__showCal && window.__showCal(true);
   }
   window.MKTech = {
