@@ -104,7 +104,7 @@
     crmUnits:         json => { const b = J(json); const ro = /^(list|for_job|portal_requests|fgas_log)$/.test(b.action || '') || (b.action === 'portal_token' && !b.create && !b.revoke); return { fn: 'crm-units', body: b, read: ro, write: ro ? null : 'units', key: ro ? 'units:' + JSON.stringify(b) : undefined }; },
   };
   // technici + spoločný pracovný list (crm-tech), dokumenty (crm-docs)
-  MAP.crmTech = json => { const b = J(json), a = b.action; const ro = /^(me|calendar|cals|open|event_sheet|sheet|card)$/.test(a) || (a === 'stock' && !b.op);
+  MAP.crmTech = json => { const b = J(json), a = b.action; const ro = /^(me|calendar|cals|open|event_sheet|sheet|card)$/.test(a) || (a === 'version' && !b.pdf) || (a === 'stock' && !b.op);
     const wr = { save: 'protocol', photo_add: 'photo', photo_del: 'delete', serial_fix: 'units', event_new: 'list' }[a] || (a === 'stock' && b.op ? 'list' : null);
     return { fn: 'crm-tech', body: b, read: ro, write: wr, key: ro ? (a === 'open' ? 'tsheet-ev:' + b.id : a === 'sheet' ? 'tsheet:' + b.job_id : 'tech:' + JSON.stringify(b)) : undefined }; };
   MAP.crmDocGenerate = id => ({ fn: 'crm-docs', body: { action: 'generate', job_id: id } });
@@ -230,7 +230,7 @@
     const oe = window.onerror; window.onerror = (m, ...a) => /ResizeObserver/.test(String(m)) ? true : oe ? oe(m, ...a) : false; // neškodné hlásenie prehliadača neukazujeme
   }
   /* ---------- Nová verzia + odhlásenie ---------- */
-  const VER = '2026-12-23.17';
+  const VER = '2026-12-23.18';
   async function checkVersion(force){
     try { const v = (await (await fetch('version.json?' + Date.now(), { cache: 'no-store' })).json()).v; if (v === VER) return false;
       let b = document.getElementById('mkVer'); if (!b){ b = document.createElement('button'); b.id = 'mkVer'; b.type = 'button'; b.textContent = 'Nová verzia – ťukni a obnov'; b.style.cssText = 'position:fixed;left:50%;transform:translateX(-50%);top:calc(8px + env(safe-area-inset-top));z-index:9998;background:#17683a;color:#fff;border:0;border-radius:24px;padding:12px 18px;font:600 15px Inter,system-ui,sans-serif;box-shadow:0 4px 14px #0005;cursor:pointer'; b.onclick = window.__mkReload; document.body.appendChild(b); } return true;
