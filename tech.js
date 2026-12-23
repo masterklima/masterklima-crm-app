@@ -104,7 +104,7 @@
     draw();
   }
   let onClose = null;
-  window.addEventListener('popstate', e => { if (root && stack.length) { e.stopImmediatePropagation(); back(true); } }, true);
+  window.__mkPop = () => { if (!root || !stack.length) return false; back(true); return true; };
   function reset(close) { shell(); onClose = close || null; for (let i = stack.length; i > 0; i--) stack.pop(); }
 
   /* ---------- Udalosť ---------- */
