@@ -34,7 +34,7 @@
   }
 
   const css = `.mkx{--ff:Inter,system-ui,-apple-system,"Segoe UI",sans-serif;position:fixed;inset:0;z-index:900;background:#f4f4f5;color:#141414;font:16px/1.45 Inter,system-ui,-apple-system,"Segoe UI",sans-serif;display:flex;flex-direction:column;-webkit-text-size-adjust:100%}
-.mkx *{box-sizing:border-box}.mkx h2,.mkx h3,.mkx h4,.mkx p{margin:0}
+.mkx *{box-sizing:border-box}.mkx{color-scheme:light}.mkx button,.mkx input,.mkx select,.mkx textarea{color:#141414;-webkit-text-fill-color:currentcolor}.mkx .mt input,.mkx .mt button{background:#fff}.mkx input::placeholder,.mkx textarea::placeholder{color:#8a8a90;-webkit-text-fill-color:#8a8a90}.mkx h2,.mkx h3,.mkx h4,.mkx p{margin:0}
 .mkx .x-top{display:flex;align-items:center;gap:8px;background:#111;color:#fff;padding:calc(8px + env(safe-area-inset-top)) 12px 8px;min-height:52px}
 .mkx .x-top b{font-size:17px;flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.mkx .x-top small{color:#bbb;font-size:12px}
 .mkx .x-top button{background:none;border:0;color:#fff;font:600 16px var(--ff);padding:8px 10px;border-radius:10px;cursor:pointer;min-height:40px}
