@@ -329,7 +329,7 @@
       if (a === 'retry') return draw();
       if (a === 'opensheet') { const ev = EV; return push(scrSheet(() => EVS && EVS.job ? api('sheet', { job_id: EVS.job.id }) : api('open', { cal: ev.cal, id: ev.id }))); }
       if (a === 'card') { const id = SH.d.job.id; if (SH.dirty) await saveSheet(false, true); return push(scrCard(id)); }
-      if (a === 'cardev') { const j = CARD.jobs[+b.dataset.i]; const r = await api('calendar', { start: j.date, days: 1 }); const ev = r.events.find(x => x.id === j.event_id); if (!ev) throw new Error('Záznam sa v kalendári nenašiel.'); return push(scrEvent(ev)); }
+      if (a === 'cardev') { const j = CARD.jobs[+b.dataset.i]; const r = await api('calendar', { start: j.date, days: 1 }); const ev = r.events.find(x => x.id === j.event_id); return push(ev ? scrEvent(ev) : scrSheet(() => api('sheet', { job_id: j.id }))); }
       if (a === 'save') return saveSheet(false);
       if (a === 'done') return saveSheet(true);
       if (a === 'clr') { SH.sig && SH.sig.clear(); return; }
