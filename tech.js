@@ -78,7 +78,7 @@
 .mkx .md em{font-style:normal;display:block;font-size:10.5px;line-height:1.3;white-space:nowrap;overflow:hidden;border-radius:3px;background:color-mix(in srgb,var(--c) 22%,#fff);padding:1px 3px;margin-top:2px;color:#141414}
 .mkx .er{display:flex;gap:12px;width:100%;text-align:left;background:#fff;border:1px solid #e3e3e6;border-left:5px solid var(--c);border-radius:12px;padding:12px;margin-top:8px;font:15.5px/1.4 var(--ff);color:#141414;cursor:pointer}.mkx .er time{font-weight:700;white-space:nowrap;min-width:46px}.mkx .er .tt{overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
 .mkx .x-ld{padding:50px 0;text-align:center;color:#6a6a70}.mkx .full{position:fixed;inset:0;background:#000e;z-index:950;display:flex;align-items:center;justify-content:center}.mkx .full img{max-width:100%;max-height:100%}.mkx .full button{position:absolute;top:calc(10px + env(safe-area-inset-top));right:12px;width:46px;height:46px;border-radius:50%;border:0;background:#fff;font-size:20px;cursor:pointer}
-@media (prefers-reduced-motion:no-preference){.mkx .btn{transition:opacity .15s}}`;
+.mkx .spin{width:22px;height:22px;flex:none;border-radius:50%;border:3px solid currentColor;border-right-color:transparent;animation:mkspin .8s linear infinite}.mkx .btn.sav:disabled{opacity:1}.mkx .btn.okk{background:#17683a;border-color:#17683a;color:#fff}.mkx .okk svg{width:24px;height:24px;flex:none}.mkx .okk path{stroke-dasharray:24;animation:mkck .35s ease-out both}@keyframes mkspin{to{transform:rotate(360deg)}}@keyframes mkck{from{stroke-dashoffset:24}to{stroke-dashoffset:0}}@media (prefers-reduced-motion:no-preference){.mkx .btn{transition:opacity .15s}}`;
   function style() { if (document.getElementById('mkxCss')) return; const s = document.createElement('style'); s.id = 'mkxCss'; s.textContent = css; document.head.appendChild(s); }
 
   /* ---------- Kostra: obrazovky na sebe (naspäť funguje aj tlačidlom telefónu) ---------- */
@@ -239,13 +239,15 @@
       if (miss.length || !sig) { msg('Ešte sa nedá dokončiť. ' + (miss.length ? 'Chýbajú fotky: ' + miss.join(', ') + '. ' : '') + (sig ? '' : 'Chýba podpis zákazníka.'), 'e'); return false; }
       body.done = true;
     }
-    if (!quiet) { msg('Ukladám…', 'i'); $$('.x-bar .btn').forEach(b => { b.disabled = true; }); }
+    if (!quiet) { msg('Ukladám…', 'i'); $$('.x-bar .btn').forEach(b => { b.disabled = true; }); const b = $(done ? '.x-bar [data-a=done]' : '.x-bar [data-a=save]'); if (b) { b.classList.add('sav'); b.innerHTML = '<span class="spin" aria-hidden="true"></span>Ukladám…'; } }
     try {
       const r = await api('save', body); SH.dirty = false; SH.resign = false; try { localStorage.removeItem(dk(id)); } catch {}
       if (quiet) return true;
-      if (r.job && !r.queued) SH.d = r; sheetHtml(); msg(r.queued ? 'Bez internetu – uložené v telefóne, odošle sa samo.' : done ? 'Hotovo. Protokol si otvoríš tlačidlom dole.' : 'Uložené.', r.queued ? 'i' : '');
+      if (r.job && !r.queued) SH.d = r; sheetHtml(); msg(r.queued ? 'Bez internetu – uložené v telefóne, odošle sa samo.' : done ? 'Hotovo. Protokol si otvoríš tlačidlom dole.' : 'Protokol je uložený.', r.queued ? 'i' : '');
+      const ok = $('.x-bar [data-a=save]'); // zelená fajka iba po potvrdení zo servera
+      if (ok && !r.queued) { ok.classList.add('okk'); ok.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 13l4.5 4.5L19 7"/></svg>Uložené'; setTimeout(() => { if (ok.isConnected) { ok.classList.remove('okk'); ok.textContent = 'Uložiť'; } }, 3000); }
       return true;
-    } catch (e) { if (!quiet) { msg('Uloženie zlyhalo: ' + e.message, 'e'); $$('.x-bar .btn').forEach(b => { b.disabled = false; }); } return false; }
+    } catch (e) { if (!quiet) { msg('Uloženie zlyhalo: ' + e.message, 'e'); $$('.x-bar .btn').forEach(b => { b.disabled = false; if (b.classList.contains('sav')) { b.classList.remove('sav'); b.textContent = done ? 'Dokončiť' : 'Uložiť'; } }); } return false; }
   }
   function shrink(file, max) { return new Promise((res, rej) => { const im = new Image(), u = URL.createObjectURL(file); im.onload = () => { const k = Math.min(1, max / Math.max(im.width, im.height)), cv = document.createElement('canvas'); cv.width = Math.round(im.width * k); cv.height = Math.round(im.height * k); cv.getContext('2d').drawImage(im, 0, 0, cv.width, cv.height); URL.revokeObjectURL(u); res(cv.toDataURL('image/jpeg', 0.85)); }; im.onerror = () => rej(new Error('Fotku sa nepodarilo otvoriť.')); im.src = u; }); }
   async function onChange(e) {
