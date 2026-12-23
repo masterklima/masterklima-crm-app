@@ -111,15 +111,21 @@
   MAP.crmDocUrl = json => ({ fn: 'crm-docs', body: Object.assign(J(json), { action: 'doc_url' }) });
   const NOT_YET = { crmMailList: 'Pošta', crmMailThread: 'Pošta' };
 
+  // farba kalendára ako v Google (samotná udalosť môže mať vlastnú farbu, tá platí iba pre ňu)
+  const TEAM_COL = { 'Tím 1': '#F4511E', 'Tím 2': '#8E24AA', 'Tím 3': '#7CB342', 'Starý pracovný kalendár': '#4285F4', 'Obhliadka': '#A32929', 'Obhliadky / servis (vlastný kalendár)': '#039BE5' };
   let techTeam = null; // technik (alebo náhľad technika): kalendár ide cez crm-tech, kde platí 10 dní a pravidlo cien
   async function techCalendar(start, days){
     const t = await run('crmTech', [JSON.stringify(Object.assign({ action: 'calendar', start, days }, techTeam.as ? { as_team: techTeam.as } : {}))]), d = JSON.parse(t);
     if (d.error) return t;
-    const teams = []; d.events.forEach(e => { if (!teams.find(x => x.name === e.team)) teams.push({ name: e.team, color: e.color }); });
+    const teams = []; d.events.forEach(e => { if (!teams.find(x => x.name === e.team)) teams.push({ name: e.team, color: TEAM_COL[e.team] || e.color }); });
     return JSON.stringify({ events: d.events.map(e => ({ id: e.id, calendarId: e.cal, team: e.team, color: e.color, title: e.title || '', author: e.author, description: e.description, location: e.location, start: e.start, end: e.end, allDay: e.allDay })), teams, missing: [], synced_at: d.synced_at });
   }
   async function run(name, args){
     if (name === 'crmCalendar' && techTeam) return techCalendar(args[0], args[1]);
+    if (name === 'crmCalendar') { const d = JSON.parse(await call(name, args)); (d.teams || []).forEach(t => { t.color = TEAM_COL[t.name] || t.color; }); return JSON.stringify(d); }
+    return call(name, args);
+  }
+  async function call(name, args){
     if (name === 'crmThumbs' || name === 'crmPhoto') return photoApi({ action: name === 'crmThumbs' ? 'thumbs' : 'full', ids: name === 'crmThumbs' ? J(args[0]) : [args[0]] });
     if (name === 'crmMailApi') return photoApi(J(args[0]));
     if (NOT_YET[name]) return notAvail(NOT_YET[name]);
@@ -224,7 +230,7 @@
     const oe = window.onerror; window.onerror = (m, ...a) => /ResizeObserver/.test(String(m)) ? true : oe ? oe(m, ...a) : false; // neškodné hlásenie prehliadača neukazujeme
   }
   /* ---------- Nová verzia + odhlásenie ---------- */
-  const VER = '2026-12-23.16';
+  const VER = '2026-12-23.17';
   async function checkVersion(force){
     try { const v = (await (await fetch('version.json?' + Date.now(), { cache: 'no-store' })).json()).v; if (v === VER) return false;
       let b = document.getElementById('mkVer'); if (!b){ b = document.createElement('button'); b.id = 'mkVer'; b.type = 'button'; b.textContent = 'Nová verzia – ťukni a obnov'; b.style.cssText = 'position:fixed;left:50%;transform:translateX(-50%);top:calc(8px + env(safe-area-inset-top));z-index:9998;background:#17683a;color:#fff;border:0;border-radius:24px;padding:12px 18px;font:600 15px Inter,system-ui,sans-serif;box-shadow:0 4px 14px #0005;cursor:pointer'; b.onclick = window.__mkReload; document.body.appendChild(b); } return true;
