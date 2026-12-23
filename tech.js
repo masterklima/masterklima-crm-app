@@ -1,0 +1,381 @@
+/* Masterklima CRM – aplikácia pre technikov a spoločný pracovný list (technik aj kancelária). Celé v slovenčine.
+ * Údaje: window.__mkRun('crmTech', …) → funkcia crm-tech (server kontroluje prístup, 10 dní dozadu, ceny).
+ */
+(() => {
+  const TYPE = { montaz: 'Montáž', cistenie: 'Čistenie', servis: 'Servis', obhliadka: 'Obhliadka' };
+  const ST = { planned: 'naplánované', in_progress: 'rozpracované', done: 'hotovo', cancelled: 'zrušené' };
+  const PHOTO = { indoor_unit: 'Vnútorná jednotka', outdoor_unit: 'Vonkajšia jednotka', serial_indoor: 'Typový štítok / sériové číslo – vnútorná jednotka', serial_outdoor: 'Typový štítok / sériové číslo – vonkajšia jednotka',
+    serial_plate: 'Typový štítok / sériové číslo', trunking: 'Krycia lišta', condensate: 'Odvod kondenzátu', warranty_signed: 'Podpísaný záručný list', vacuum_gauge: 'Vákuomer', before: 'Pred prácou', after: 'Po práci', other: 'Iné' };
+  const PORD = ['indoor_unit', 'outdoor_unit', 'serial_indoor', 'serial_outdoor', 'trunking', 'condensate', 'before', 'after', 'warranty_signed', 'vacuum_gauge', 'other'];
+  const SR = { open: 'nahlásené', ordered: 'objednané', done: 'doručené', cancelled: 'zrušené' };
+  const DN = ['Nedeľa', 'Pondelok', 'Utorok', 'Streda', 'Štvrtok', 'Piatok', 'Sobota'], DS = ['Ne', 'Po', 'Ut', 'St', 'Št', 'Pi', 'So'];
+  const MN = ['Január', 'Február', 'Marec', 'Apríl', 'Máj', 'Jún', 'Júl', 'August', 'September', 'Október', 'November', 'December'];
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const iso = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+  const dt = s => new Date(s + 'T12:00:00');
+  const add = (s, n) => { const d = dt(s); d.setDate(d.getDate() + n); return iso(d); };
+  const mon = s => { const d = dt(s); return add(s, -((d.getDay() + 6) % 7)); };
+  const fd = s => { if (!s) return ''; const [y, m, d] = String(s).slice(0, 10).split('-'); return `${+d}. ${+m}. ${y}`; };
+  const hm = s => new Date(s).toLocaleTimeString('sk-SK', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Bratislava' });
+  const mins = s => { const [h, m] = hm(s).split(':').map(Number); return h * 60 + m; };
+  const plain = s => String(s || '').replace(/<br\s*\/?>/gi, '\n').replace(/<\/(p|div|li)>/gi, '\n').replace(/<[^>]+>/g, '').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/\n*BC2-[\s\S]*$/, '').trim();
+  const phones = t => [...new Set((String(t || '').replace(/[\s\/\-]/g, '').match(/(?:\+421|00421|0)9\d{8}/g) || []).map(p => '+421' + p.slice(-9)))];
+  const telF = p => String(p || '').replace(/^\+421(\d{3})(\d{3})(\d{3})$/, '0$1 $2 $3');
+  const link = t => esc(t).replace(/(https?:\/\/[^\s<]+)/g, '<a href="$1" target="_blank" rel="noopener">$1</a>');
+  const mapUrl = q => 'https://www.google.com/maps/dir/?api=1&destination=' + encodeURIComponent(q);
+  const mapIn = t => (String(t || '').match(/https?:\/\/(?:maps\.app\.goo\.gl|goo\.gl\/maps|(?:www\.)?google\.[a-z.]+\/maps)[^\s<"]*/) || [])[0];
+
+  async function api(action, body) {
+    const r = await window.__mkRun('crmTech', [JSON.stringify(Object.assign({ action }, body || {}))]);
+    const d = typeof r === 'string' ? JSON.parse(r) : r;
+    if (d && d.error) throw new Error(d.error === 'unauthorized' ? 'Prihlásenie vypršalo, obnov stránku.' : d.error);
+    return d;
+  }
+
+  const css = `.mkx{--ff:Inter,system-ui,-apple-system,"Segoe UI",sans-serif;position:fixed;inset:0;z-index:900;background:#f4f4f5;color:#141414;font:16px/1.45 Inter,system-ui,-apple-system,"Segoe UI",sans-serif;display:flex;flex-direction:column;-webkit-text-size-adjust:100%}
+.mkx *{box-sizing:border-box}.mkx h2,.mkx h3,.mkx h4,.mkx p{margin:0}
+.mkx .top{display:flex;align-items:center;gap:8px;background:#111;color:#fff;padding:calc(8px + env(safe-area-inset-top)) 12px 8px;min-height:52px}
+.mkx .top b{font-size:17px;flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.mkx .top small{color:#bbb;font-size:12px}
+.mkx .top button{background:none;border:0;color:#fff;font:600 16px var(--ff);padding:8px 10px;border-radius:10px;cursor:pointer;min-height:40px}
+.mkx .body{flex:1;overflow:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain}
+.mkx .in{max-width:760px;margin:0 auto;padding:12px 12px 28px}
+.mkx .nav{display:flex;background:#fff;border-top:1px solid #ddd;padding-bottom:env(safe-area-inset-bottom)}
+.mkx .nav button{flex:1;border:0;background:none;padding:10px 4px 9px;font:600 13px var(--ff);color:#666;cursor:pointer}.mkx .nav button[aria-current=true]{color:#d6141a}.mkx .nav svg{display:block;margin:0 auto 2px;width:24px;height:24px}
+.mkx .c{background:#fff;border:1px solid #e3e3e6;border-radius:14px;padding:14px;margin-bottom:12px}
+.mkx .c h3{font-size:16px;font-weight:700;margin-bottom:8px}.mkx .c h4{font-size:14px;font-weight:700;margin:16px 0 6px}.mkx .mu{color:#6a6a70;font-size:13.5px}
+.mkx .hid{white-space:pre-wrap;overflow-wrap:anywhere}
+.mkx .btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:46px;padding:10px 16px;border-radius:12px;border:1px solid #141414;background:#fff;color:#141414;font:600 15.5px var(--ff);text-decoration:none;cursor:pointer}
+.mkx .btn.p{background:#d6141a;border-color:#d6141a;color:#fff}.mkx .btn.k{background:#141414;color:#fff}.mkx .btn.s{min-height:38px;padding:7px 12px;font-size:14px}.mkx .btn:disabled{opacity:.55}
+.mkx .acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.mkx label.f{display:block;margin-top:10px}.mkx label.f>span{display:block;font-size:13.5px;color:#55555b;margin-bottom:4px}
+.mkx input.i,.mkx textarea.i,.mkx select.i{width:100%;font:16px var(--ff);padding:11px 12px;border:1px solid #c9c9ce;border-radius:10px;background:#fff;color:#141414}.mkx textarea.i{min-height:84px;resize:vertical}
+.mkx input:focus-visible,.mkx textarea:focus-visible,.mkx button:focus-visible,.mkx a:focus-visible,.mkx select:focus-visible{outline:3px solid #f0a5a7;outline-offset:1px}
+.mkx .g2{display:grid;grid-template-columns:1fr 1fr;gap:0 10px}
+.mkx .ck{display:flex;gap:12px;align-items:center;padding:11px 0;border-bottom:1px solid #eee;cursor:pointer}.mkx .ck:last-of-type{border-bottom:0}.mkx .ck input{width:24px;height:24px;accent-color:#d6141a;flex:none}
+.mkx .pill{display:inline-block;font-size:12.5px;font-weight:700;border-radius:20px;padding:2px 10px;background:#eee;color:#444}.mkx .pill.ok{background:#dff3e5;color:#17683a}.mkx .pill.w{background:#fdecc8;color:#7a4b00}.mkx .pill.r{background:#fde0e1;color:#a80f14}
+.mkx .ph{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
+.mkx .pt{border:1px solid #dcdce0;border-radius:12px;padding:10px;display:flex;flex-direction:column;gap:8px}.mkx .pt.miss{border-color:#e8a33a;background:#fffaf0}.mkx .pt b{font-size:13.5px;line-height:1.3}
+.mkx .th{display:flex;flex-wrap:wrap;gap:6px}.mkx .th span{position:relative;width:64px;height:64px}.mkx .th img{width:64px;height:64px;object-fit:cover;border-radius:8px;background:#eee;cursor:pointer}
+.mkx .th button{position:absolute;top:-7px;right:-7px;width:26px;height:26px;border-radius:50%;border:2px solid #fff;background:#141414;color:#fff;font:700 13px/1 sans-serif;cursor:pointer;padding:0}
+.mkx .pt .u{display:flex;gap:6px;margin-top:auto}.mkx .pt .u label{flex:1;text-align:center;font-weight:600;font-size:13.5px;border:1px solid #141414;border-radius:9px;padding:9px 4px;cursor:pointer}.mkx .pt .u label.a{background:#141414;color:#fff}.mkx .pt.busy{opacity:.5;pointer-events:none}
+.mkx .sn{font-size:12.5px;overflow-wrap:anywhere;color:#444}.mkx .sn button{border:0;background:none;color:#b30f14;font:600 12.5px var(--ff);padding:4px 0;cursor:pointer;text-decoration:underline}
+.mkx .mt{padding:10px 0;border-bottom:1px solid #eee}.mkx .mt:last-of-type{border-bottom:0}.mkx .mt .n{font-weight:600;font-size:15px}.mkx .mt .q{display:flex;align-items:center;gap:6px;margin-top:6px;flex-wrap:wrap}
+.mkx .mt .q button{width:42px;height:42px;border-radius:10px;border:1px solid #c9c9ce;background:#fff;font-size:22px;line-height:1;cursor:pointer}.mkx .mt input{width:68px;height:42px;text-align:center;font:16px var(--ff);border:1px solid #c9c9ce;border-radius:10px}.mkx .mt .pr{margin-left:auto;display:flex;align-items:center;gap:5px;font-size:14px;color:#55555b}
+.mkx canvas.pad{width:100%;height:190px;border:1.5px dashed #a9a9b0;border-radius:12px;background:#fff;touch-action:none;display:block}.mkx .sigimg{max-width:100%;height:150px;object-fit:contain;border:1px solid #ddd;border-radius:12px;background:#fff;display:block}
+.mkx .bar{display:flex;gap:10px;background:#fff;border-top:1px solid #ddd;padding:10px 12px calc(10px + env(safe-area-inset-bottom));align-items:center;justify-content:center}.mkx .bar .btn{flex:1;max-width:360px}
+.mkx .msg{padding:10px 14px;font-size:14.5px;text-align:center;background:#e9f5ed;color:#17683a}.mkx .msg.e{background:#fde0e1;color:#8f0c11}.mkx .msg.i{background:#eef0f4;color:#333}.mkx .msg:empty{display:none}
+.mkx .kv{display:grid;grid-template-columns:minmax(90px,40%) 1fr;gap:5px 14px;font-size:15px}.mkx .kv span:nth-child(odd){color:#6a6a70}.mkx .kv span{overflow-wrap:anywhere}
+.mkx .li{padding:10px 0;border-bottom:1px solid #eee}.mkx .li:last-child{border-bottom:0}.mkx .em{color:#6a6a70;padding:6px 0}
+.mkx .seg{display:flex;background:#e6e6e9;border-radius:11px;padding:3px;margin-bottom:10px}.mkx .seg button{flex:1;border:0;background:none;padding:9px 2px;border-radius:9px;font:600 14.5px var(--ff);color:#444;cursor:pointer}.mkx .seg button[aria-pressed=true]{background:#fff;color:#141414;box-shadow:0 1px 3px #0003}
+.mkx .cb{display:flex;align-items:center;gap:6px;margin-bottom:8px}.mkx .cb h2{flex:1;font-size:18px;text-align:center;font-weight:700}.mkx .cb button{border:1px solid #c9c9ce;background:#fff;border-radius:10px;min-width:44px;height:42px;font:600 15px var(--ff);cursor:pointer}
+.mkx .tg{position:relative;display:grid;background:#fff;border:1px solid #e3e3e6;border-radius:12px;overflow:hidden}.mkx .tg .hh{padding:6px 2px;text-align:center;font-size:12.5px;color:#55555b;border-bottom:1px solid #e3e3e6;background:#fff;cursor:pointer}.mkx .tg .hh b{display:block;font-size:17px;color:#141414}.mkx .tg .hh.t b{color:#fff;background:#d6141a;border-radius:20px;width:32px;margin:0 auto}
+.mkx .tg .hr{font-size:11.5px;color:#77777d;text-align:right;padding-right:5px;position:relative;top:-7px}.mkx .tg .co{position:relative;border-left:1px solid #ececef;background:repeating-linear-gradient(#fff 0 calc(var(--h) - 1px),#ececef calc(var(--h) - 1px) var(--h))}
+.mkx .ev{position:absolute;border:0;border-left:4px solid var(--c);background:color-mix(in srgb,var(--c) 16%,#fff);border-radius:6px;padding:3px 5px;text-align:left;font:500 12.5px/1.25 var(--ff);color:#141414;overflow:hidden;cursor:pointer;display:flex;flex-direction:column;justify-content:flex-start;align-items:stretch;overflow-wrap:anywhere}.mkx .ev b{flex:none;display:block;font-size:11.5px;font-weight:700}.mkx .ad{padding:4px;border-left:1px solid #ececef;border-bottom:1px solid #e3e3e6;min-height:6px}.mkx .ad .ev{position:static;width:100%;display:block;margin-bottom:3px;max-height:34px}
+.mkx .now{position:absolute;left:0;right:0;height:2px;background:#d6141a;z-index:3}
+.mkx .mg{display:grid;grid-template-columns:repeat(7,1fr);background:#fff;border:1px solid #e3e3e6;border-radius:12px;overflow:hidden}.mkx .mg .h{text-align:center;font-size:12.5px;color:#55555b;padding:6px 0;border-bottom:1px solid #e3e3e6}
+.mkx .md{border:0;border-right:1px solid #ececef;border-bottom:1px solid #ececef;background:#fff;min-height:78px;padding:4px 3px;text-align:left;font-family:inherit;cursor:pointer;overflow:hidden;min-width:0;vertical-align:top;display:flex;flex-direction:column;align-items:stretch}.mkx .md.o{background:#fafafa;color:#a0a0a5}.mkx .md i{font:600 13.5px var(--ff);font-style:normal;display:inline-block;min-width:24px;text-align:center;align-self:flex-start}.mkx .md.t i{background:#d6141a;color:#fff;border-radius:12px}.mkx .md.s{box-shadow:inset 0 0 0 2px #d6141a}
+.mkx .md em{font-style:normal;display:block;font-size:10.5px;line-height:1.3;white-space:nowrap;overflow:hidden;border-radius:3px;background:color-mix(in srgb,var(--c) 22%,#fff);padding:1px 3px;margin-top:2px;color:#141414}
+.mkx .er{display:flex;gap:12px;width:100%;text-align:left;background:#fff;border:1px solid #e3e3e6;border-left:5px solid var(--c);border-radius:12px;padding:12px;margin-top:8px;font:15.5px/1.4 var(--ff);color:#141414;cursor:pointer}.mkx .er time{font-weight:700;white-space:nowrap;min-width:46px}.mkx .er .tt{overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.mkx .ld{padding:50px 0;text-align:center;color:#6a6a70}.mkx .full{position:fixed;inset:0;background:#000e;z-index:950;display:flex;align-items:center;justify-content:center}.mkx .full img{max-width:100%;max-height:100%}.mkx .full button{position:absolute;top:calc(10px + env(safe-area-inset-top));right:12px;width:46px;height:46px;border-radius:50%;border:0;background:#fff;font-size:20px;cursor:pointer}
+@media (prefers-reduced-motion:no-preference){.mkx .btn{transition:opacity .15s}}`;
+  function style() { if (document.getElementById('mkxCss')) return; const s = document.createElement('style'); s.id = 'mkxCss'; s.textContent = css; document.head.appendChild(s); }
+
+  /* ---------- Kostra: obrazovky na sebe (naspäť funguje aj tlačidlom telefónu) ---------- */
+  let root = null, stack = [], me = null, tech = false;
+  const $ = (q, el) => (el || root).querySelector(q), $$ = (q, el) => [...(el || root).querySelectorAll(q)];
+  function shell() {
+    style();
+    if (!root || !document.body.contains(root)) { root = document.createElement('div'); root.className = 'mkx'; root.lang = 'sk'; document.body.appendChild(root); root.addEventListener('click', onClick); }
+    return root;
+  }
+  function frame(title, sub, html, o) {
+    o = o || {};
+    root.innerHTML = `<div class="top">${stack.length > 1 || !tech ? '<button type="button" data-a="back" aria-label="Späť">← Späť</button>' : ''}<b>${esc(title)}${sub ? `<br><small>${esc(sub)}</small>` : ''}</b>${o.right || ''}</div><div class="msg" role="status"></div><div class="body"><div class="in">${html}</div></div>${o.bar || ''}${tech && o.nav ? nav(o.nav) : ''}`;
+  }
+  const ic = { cal: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>', box: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 8l9-5 9 5v8l-9 5-9-5z"/><path d="M3 8l9 5 9-5M12 13v8"/></svg>', me: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="8" r="4"/><path d="M4 21c1-5 4-7 8-7s7 2 8 7"/></svg>' };
+  const nav = c => `<nav class="nav">${[['cal', 'Kalendár'], ['box', 'Čo chýba v sklade'], ['me', 'Účet']].map(([k, t]) => `<button type="button" data-a="tab" data-k="${k}" aria-current="${k === c}">${ic[k]}${t}</button>`).join('')}</nav>`;
+  function msg(t, k) { const m = $('.msg'); if (m) { m.className = 'msg ' + (k || ''); m.textContent = t || ''; } }
+  async function push(scr, replace) { if (replace) stack = []; stack.push(scr); if (tech && !replace) history.pushState({ mk: stack.length }, ''); await draw(); }
+  async function draw() { const s = stack[stack.length - 1]; if (!s) return; try { await s(); } catch (e) { frame('Chyba', '', `<div class="c"><p>${esc(e.message)}</p><div class="acts"><button class="btn" type="button" data-a="retry">Skúsiť znova</button></div></div>`); } }
+  async function leave() { if (SH && SH.dirty) await saveSheet(false, true); SH = null; }
+  async function back(pop) {
+    if (tech && !pop && stack.length > 1) { history.back(); return; }
+    await leave(); stack.pop();
+    if (!stack.length) { if (tech) { stack = [scrCal]; return draw(); } root.remove(); root = null; if (onClose) { const f = onClose; onClose = null; f(); } return; }
+    draw();
+  }
+  let onClose = null;
+  window.addEventListener('popstate', () => { if (tech && root && stack.length > 1) back(true); });
+
+  /* ---------- Kalendár ---------- */
+  const CAL = { mode: 'day', day: null, ev: {}, today: null, min: null };
+  try { CAL.mode = localStorage.getItem('mkx-mode') || 'day'; } catch {}
+  const range = () => CAL.mode === 'month' ? [mon(CAL.day.slice(0, 8) + '01'), 42] : CAL.mode === 'week' ? (innerWidth < 620 ? [CAL.day, 3] : [mon(CAL.day), 7]) : [CAL.day, 1];
+  async function scrCal() {
+    if (!CAL.day) CAL.day = iso(new Date());
+    if (!$('.cb')) frame('Kalendár', '', '<div class="ld">Načítavam…</div>', { nav: 'cal' });
+    const [st, n] = range(), d = await api('calendar', { start: st, days: n });
+    CAL.today = d.today; CAL.min = d.minDate; CAL.list = d.events; CAL.sync = d.synced_at;
+    const right = `<button type="button" data-a="today">Dnes</button>`;
+    const t = dt(CAL.day);
+    const title = CAL.mode === 'month' ? MN[t.getMonth()] + ' ' + t.getFullYear() : CAL.mode === 'week' ? `${fd(st).replace(/ \d{4}$/, '')} – ${fd(add(st, n - 1)).replace(/ \d{4}$/, '')}` : `${DN[t.getDay()]} ${t.getDate()}. ${t.getMonth() + 1}.`;
+    const old = CAL.min && (CAL.mode === 'month' ? add(st, 41) : add(st, n - 1)) < CAL.min;
+    frame('Kalendár', '', `<div class="seg">${[['day', 'Deň'], ['week', innerWidth < 620 ? '3 dni' : 'Týždeň'], ['month', 'Mesiac'], ['list', 'Zoznam']].map(([k, x]) => `<button type="button" data-a="mode" data-k="${k}" aria-pressed="${CAL.mode === k}">${x}</button>`).join('')}</div>
+      <div class="cb"><button type="button" data-a="cal" data-n="-1" aria-label="Predchádzajúce">‹</button><h2>${title}</h2><button type="button" data-a="cal" data-n="1" aria-label="Ďalšie">›</button></div>
+      ${old ? '<div class="c">Záznamy staršie ako 10 dní sa nedajú zobraziť.</div>' : CAL.mode === 'month' ? month(st) : CAL.mode === 'list' ? '' : grid(st, n)}
+      ${CAL.mode === 'list' && !old ? await agenda() : ''}
+      ${CAL.sync ? `<p class="mu" style="margin-top:10px">Kalendár aktualizovaný ${fd(iso(new Date(CAL.sync)))} o ${hm(CAL.sync)}</p>` : ''}`, { nav: 'cal', right });
+    const b = $('.body'), nw = $('[data-first]'); if (nw && b) b.scrollTop = 0;
+  }
+  const evBtn = (e, i, x) => `<button type="button" class="ev" style="--c:${esc(e.color || '#777')};${x || ''}" data-a="ev" data-i="${i}"><b>${e.allDay ? '' : hm(e.start)}${e.job && e.job.status === 'done' ? ' ✓' : ''}</b>${esc(plain(e.title).replace(/^\s*M?\s*\d{1,2}[:.]\d{2}\s*(-\s*\d{1,2}[:.]\d{2})?\s*,?/, '').slice(0, 160))}</button>`;
+  function grid(st, n) {
+    const days = [...Array(n)].map((_, i) => add(st, i)), H = 56;
+    const L = CAL.list.map((e, i) => ({ e, i })), timed = L.filter(x => !x.e.allDay);
+    const lo = Math.min(7, ...timed.map(x => Math.floor(mins(x.e.start) / 60))), hi = Math.max(18, ...timed.map(x => Math.ceil(Math.min(1440, mins(x.e.end || x.e.start) || 1440) / 60)));
+    let h = `<div class="tg" style="grid-template-columns:44px repeat(${n},minmax(0,1fr));--h:${H}px"><div class="hh" style="cursor:default"></div>${days.map(d => `<div class="hh ${d === CAL.today ? 't' : ''}" data-a="goday" data-d="${d}">${DS[dt(d).getDay()]}<b>${dt(d).getDate()}</b></div>`).join('')}`;
+    if (L.some(x => x.e.allDay)) h += `<div class="ad" style="border-left:0"></div>${days.map(d => `<div class="ad">${L.filter(x => x.e.allDay && x.e.day === d).map(x => evBtn(x.e, x.i)).join('')}</div>`).join('')}`;
+    h += `<div style="padding-top:0">${[...Array(hi - lo)].map((_, k) => `<div class="hr" style="height:${H}px">${k ? lo + k + ':00' : ''}</div>`).join('')}</div>`;
+    for (const d of days) {
+      const it = timed.filter(x => x.e.day === d).map(x => { const s = mins(x.e.start); let en = x.e.end ? mins(x.e.end) : s + 60; if (en <= s) en = s + 60; return { ...x, s, en: Math.max(en, s + 40) }; }).sort((a, b) => a.s - b.s || b.en - a.en);
+      // prekrývajúce sa udalosti vedľa seba
+      let grp = [], gEnd = -1; const flush = () => { const cols = []; for (const x of grp) { let k = cols.findIndex(c => c <= x.s); if (k < 0) { k = cols.length; cols.push(0); } cols[k] = x.en; x.k = k; } for (const x of grp) x.w = cols.length; grp = []; };
+      for (const x of it) { if (x.s >= gEnd && grp.length) { flush(); gEnd = -1; } grp.push(x); gEnd = Math.max(gEnd, x.en); } flush();
+      const now = new Date(), nm = now.getHours() * 60 + now.getMinutes();
+      h += `<div class="co" style="height:${(hi - lo) * H}px">${it.map(x => evBtn(x.e, x.i, `top:${(x.s - lo * 60) / 60 * H + 1}px;height:${(x.en - x.s) / 60 * H - 2}px;left:calc(${x.k / x.w * 100}% + 1px);width:calc(${100 / x.w}% - 3px)`)).join('')}${d === CAL.today && nm > lo * 60 && nm < hi * 60 ? `<div class="now" style="top:${(nm - lo * 60) / 60 * H}px"></div>` : ''}</div>`;
+    }
+    return h + '</div>' + (n === 1 && !CAL.list.length ? '<p class="em">Na tento deň nie je nič naplánované.</p>' : '');
+  }
+  function month(st) {
+    const m = CAL.day.slice(0, 7);
+    let h = `<div class="mg">${[1, 2, 3, 4, 5, 6, 0].map(i => `<div class="h">${DS[i]}</div>`).join('')}`;
+    for (let i = 0; i < 42; i++) { const d = add(st, i), l = CAL.list.filter(e => e.day === d); h += `<button type="button" class="md ${d.slice(0, 7) !== m ? 'o' : ''} ${d === CAL.today ? 't' : ''} ${d === CAL.day ? 's' : ''}" data-a="msel" data-d="${d}" aria-label="${fd(d)}, ${l.length} udalostí"><i>${+d.slice(8)}</i>${l.slice(0, 3).map(e => `<em style="--c:${esc(e.color || '#777')}">${esc((e.allDay ? '' : hm(e.start) + ' ') + plain(e.title).replace(/^\s*M?\s*\d{1,2}[:.]\d{2}\s*,?\s*/, ''))}</em>`).join('')}${l.length > 3 ? `<em style="--c:#fff">+${l.length - 3}</em>` : ''}</button>`; }
+    return h + '</div>' + rows(CAL.list.map((e, i) => ({ e, i })).filter(x => x.e.day === CAL.day), CAL.day);
+  }
+  const rows = (l, d) => `<h3 style="font-size:16px;margin-top:16px">${DN[dt(d).getDay()]} ${fd(d)}${d === CAL.today ? ' · dnes' : ''}</h3>${l.length ? l.map(({ e, i }) => `<button type="button" class="er" style="--c:${esc(e.color || '#777')}" data-a="ev" data-i="${i}"><time>${e.allDay ? '—' : hm(e.start)}</time><span><span class="tt">${esc(plain(e.title))}</span>${e.job ? `<span class="pill ${e.job.status === 'done' ? 'ok' : 'w'}">${esc(ST[e.job.status] || '')}${e.job.photos ? ' · fotky ' + e.job.photos : ''}</span>` : ''}</span></button>`).join('') : '<p class="em">Nič naplánované.</p>'}`;
+  async function agenda() { const d = await api('calendar', { start: CAL.day, days: 14 }); CAL.list = d.events; let h = ''; for (let i = 0; i < 14; i++) { const x = add(CAL.day, i), l = d.events.map((e, k) => ({ e, i: k })).filter(o => o.e.day === x); if (l.length || !i) h += rows(l, x); } return h; }
+
+  /* ---------- Udalosť ---------- */
+  const scrEvent = ev => async () => {
+    const t = plain(ev.title), desc = plain(ev.description), ph = phones(t + '\n' + desc), mp = mapIn(ev.title + ' ' + ev.description);
+    const page = s => {
+      const j = s && s.job;
+      frame(`${fd(ev.day)}${ev.allDay ? '' : ' · ' + hm(ev.start)}`, ev.team, `<div class="c"><p class="hid" style="font-weight:600;font-size:17px">${link(t)}</p>
+        ${ev.location ? `<p class="mu" style="margin-top:8px">${esc(ev.location)}</p>` : ''}
+        <div class="acts">${ph.map(p => `<a class="btn" href="tel:${p}">Zavolať ${telF(p)}</a>`).join('')}${mp || ev.location ? `<a class="btn" href="${esc(mp || mapUrl(ev.location))}" target="_blank" rel="noopener">Navigovať</a>` : ''}</div>
+        <div class="acts"><button type="button" class="btn p" style="flex:1" data-a="opensheet">${j ? (j.status === 'done' ? 'Otvoriť pracovný list' : 'Pokračovať v pracovnom liste') : 'Pracovný list, fotky a protokol'}</button></div></div>
+        ${desc ? `<div class="c"><h3>Popis</h3><p class="hid">${link(desc)}</p></div>` : ''}
+        <div id="flled">${s === undefined ? '<div class="ld">Načítavam pracovný list…</div>' : j ? filled(s) : '<div class="c"><h3>Pracovný list</h3><p class="em">Zatiaľ nie je vyplnený.</p></div>'}</div>`);
+    };
+    EV = ev; page(undefined);
+    let s = null; try { s = await api('event_sheet', { id: ev.id }); } catch (e) { s = { job: null }; msg(e.message, 'e'); }
+    if (EV === ev && $('#flled')) { EVS = s; page(s); }
+  };
+  let EV = null, EVS = null;
+
+  /** Vyplnený pracovný list na čítanie – použije ho aj kancelária v detaile udalosti. */
+  function filled(s) {
+    const j = s.job, p = s.protocol || {}, x = p.extra || {}, b = x.billing || {}, y = v => v ? 'Áno' : 'Nie';
+    const kv = a => { const f = a.filter(([, v]) => v !== null && v !== undefined && v !== ''); return f.length ? `<div class="kv">${f.map(([k, v]) => `<span>${esc(k)}</span><span class="hid">${esc(v)}</span>`).join('')}</div>` : ''; };
+    const m = (s.used || []).map(u => { const d = (s.materials || []).find(q => q.id === u.material_id) || {}; const pr = u.price_eur ?? d.price_eur; return [d.name || u.material_text || 'Materiál', `${u.quantity}${pr != null ? ` × ${pr} € = ${Math.round(u.quantity * pr * 100) / 100} €` : ''}`]; });
+    const bill = [b.company_name, b.billing_name, b.billing_address, [b.billing_zip, b.billing_city].filter(Boolean).join(' '), b.ico && 'IČO: ' + b.ico, b.dic && 'DIČ: ' + b.dic, b.ic_dph && 'IČ DPH: ' + b.ic_dph, b.email, b.phone].filter(Boolean).join('\n');
+    return `<div class="c"><h3>Pracovný list <span class="pill ${j.status === 'done' ? 'ok' : 'w'}">${esc(ST[j.status] || j.status)}</span></h3>
+      ${kv([['Druh práce', TYPE[j.job_type]], ['Interná poznámka', j.internal_note], ['Chýba / nedokončené', x.unfinished], ['Údaje na faktúru', bill], ...m, ['Iný materiál', x.material_other],
+        ...(j.job_type === 'montaz' && s.protocol ? [['Vákuová skúška', y(p.vacuum_test_done) + (p.vacuum_test_value ? ', ' + p.vacuum_test_value + ' mbar' : '') + (p.vacuum_duration ? ', ' + p.vacuum_duration + ' min' : '')], ['Skúška dusíkom', y(p.pressure_test_done) + (p.nitrogen_value ? ', ' + p.nitrogen_value + ' bar' : '')], ['Chladenie / kúrenie', y(p.cooling_ok) + ' / ' + y(p.heating_ok)]] : []),
+        ['Vykonané práce', p.work_done], ['Zistenia', p.findings], ['Pripomienky zákazníka', p.customer_complaints], ['Podpísal', p.customer_signed_name]]) || '<p class="em">Zatiaľ nič vyplnené.</p>'}
+      ${p.customer_signature ? `<img class="sigimg" style="margin-top:10px;height:90px" src="${esc(p.customer_signature)}" alt="Podpis zákazníka">` : ''}
+      <div class="acts">${s.protocol ? `<button type="button" class="btn s k" data-a="pdf" data-j="${esc(j.id)}">Protokol (PDF)</button>` : ''}${s.sync && s.sync.folder_url && s.role === 'admin' ? `<a class="btn s" href="${esc(s.sync.folder_url)}" target="_blank" rel="noopener">Priečinok na Drive</a>` : ''}</div>
+      ${s.sync ? `<p class="mu" style="margin-top:8px">${s.sync.error ? 'Prenos do kalendára zlyhal: ' + esc(s.sync.error) : s.sync.pending ? 'Do kalendára a na Drive sa prenesie do niekoľkých minút.' : 'Prenesené do kalendára a na Drive.'}</p>` : ''}</div>
+      ${s.photos.length ? `<div class="c"><h3>Fotky (${s.photos.length})</h3><div class="th">${s.photos.map(f => `<span><img loading="lazy" src="${esc(f.url)}" data-a="full" alt="${esc(PHOTO[f.photo_type] || '')}" title="${esc(PHOTO[f.photo_type] || '')}"></span>`).join('')}</div></div>` : ''}`;
+  }
+
+  /* ---------- Pracovný list ---------- */
+  let SH = null; // { d, dirty, sig }
+  const dk = id => 'mkx-draft:' + id;
+  const scrSheet = load => async () => { frame('Pracovný list', '', '<div class="ld">Načítavam…</div>'); const d = await load(); SH = { d, dirty: false }; stack[stack.length - 1] = () => { if (SH) sheetHtml(); else return scrSheet(() => api('sheet', { job_id: d.job.id }))(); }; sheetHtml(); try { const dr = JSON.parse(localStorage.getItem(dk(d.job.id)) || 'null'); if (dr && dr.t > Date.parse((d.protocol || {}).updated_at || 0)) { restore(dr.v); SH.dirty = true; msg('Obnovené neuložené údaje z tohto telefónu.', 'i'); } } catch {} };
+  const inp = (n, l, v, a) => `<label class="f"><span>${l}</span><input class="i" name="${n}" value="${esc(v)}" ${a || ''}></label>`;
+  const area = (n, l, v, h) => `<label class="f"><span>${l}</span><textarea class="i" name="${n}" placeholder="${esc(h || '')}">${esc(v)}</textarea></label>`;
+  const ck = (n, l, v) => `<label class="ck"><input type="checkbox" name="${n}" ${v ? 'checked' : ''}><span>${l}</span></label>`;
+  const num = 'inputmode="decimal"';
+  function warr(l) { return l.length ? l.map(w => `<div class="li"><b>${esc(w.label)}</b>${w.isNew ? ' <span class="pill">nová montáž</span>' : ''}<div class="mu">${w.installed ? 'Montáž ' + fd(w.installed) + ' · ' : ''}${w.ext ? `záruka ${w.years} ${w.years > 4 ? 'rokov' : 'roky'} do <b>${fd(w.ext)}</b> pri ročnom servise (základná do ${fd(w.base)})` : 'záruka nie je zapísaná'}${w.last_cleaning ? '<br>Posledné čistenie ' + fd(w.last_cleaning) : ''}${w.next_cleaning ? ' · ďalšie čistenie ' + fd(w.next_cleaning) : ''}${w.serials && w.serials.length ? '<br>Sériové č.: ' + w.serials.map(esc).join(', ') : ''}</div></div>`).join('') : '<p class="em">K zákazníkovi zatiaľ nie je zapísaná žiadna klimatizácia.</p>'; }
+  function photosHtml(d) {
+    const req = d.required, types = PORD.filter(t => t !== 'vacuum_gauge' || req.includes(t) || d.photos.some(p => p.photo_type === t)).filter(t => req.includes(t) || t === 'other' || /^serial_/.test(t) || d.photos.some(p => p.photo_type === t) || (['before', 'after'].includes(t)));
+    if (d.photos.some(p => p.photo_type === 'serial_plate')) types.push('serial_plate');
+    const miss = req.filter(t => !d.photos.some(p => p.photo_type === t));
+    return `<h3>Fotky ${miss.length ? `<span class="pill w">chýba ${miss.length}</span>` : '<span class="pill ok">povinné sú hotové</span>'}</h3><div class="ph">${types.map(t => { const l = d.photos.filter(p => p.photo_type === t), m = req.includes(t);
+      return `<div class="pt ${m && !l.length ? 'miss' : ''}" data-pt="${t}"><b>${PHOTO[t]}${m ? ' *' : ''}</b>${l.length ? `<div class="th">${l.map(p => `<span><img src="${esc(p.url)}" data-a="full" alt="${esc(PHOTO[t])}"><button type="button" data-a="phdel" data-id="${esc(p.id)}" aria-label="Zmazať fotku">✕</button></span>`).join('')}</div>` : ''}
+        ${/^serial/.test(t) ? l.map(p => `<div class="sn">${p.ocr_serial ? 'Sériové č.: <b>' + esc(p.ocr_serial) + '</b>' : p.ocr_at ? 'Číslo sa nepodarilo prečítať.' : 'Číslo sa načíta automaticky.'}<br><button type="button" data-a="snfix" data-id="${esc(p.id)}" data-v="${esc(p.ocr_serial || '')}">${p.ocr_serial ? 'Opraviť' : 'Zapísať ručne'}</button></div>`).join('') : ''}
+        <div class="u"><label class="a">Odfotiť<input type="file" accept="image/*" capture="environment" data-t="${t}" hidden></label><label>Galéria<input type="file" accept="image/*" multiple data-t="${t}" hidden></label></div></div>`; }).join('')}</div>`;
+  }
+  function matHtml(d) {
+    const u = Object.fromEntries((d.used || []).map(m => [m.material_id, m]));
+    return `<h4>Materiál a práce navyše</h4><p class="mu">Zapíš iba to, čo bolo naozaj navyše. Cenu môžeš prepísať.</p>${d.materials.map(m => { const st = m.unit === 'm' ? 0.5 : 1, x = u[m.id] || {}; return `<div class="mt" data-m="${esc(m.id)}"><div class="n">${esc(m.name)}</div>${m.note ? `<div class="mu">${esc(m.note)}</div>` : ''}<div class="q"><button type="button" data-a="st" data-n="${-st}" aria-label="Menej">−</button><input name="q" ${num} value="${esc(x.quantity ?? '')}" placeholder="0" aria-label="Množstvo – ${esc(m.name)}"><button type="button" data-a="st" data-n="${st}" aria-label="Viac">+</button><label class="pr"><input name="p" ${num} value="${esc(x.price_eur ?? m.price_eur ?? '')}" placeholder="cena" aria-label="Cena za jednotku – ${esc(m.name)}"> €/${m.unit === 'm' ? 'm' : 'ks'}</label></div></div>`; }).join('')}<p id="mtot" style="font-weight:700;margin-top:10px"></p>${inp('material_other', 'Iný materiál', (d.protocol?.extra || {}).material_other)}`;
+  }
+  function sheetHtml() {
+    const d = SH.d, j = d.job, c = d.customer, p = d.protocol || {}, x = p.extra || {}, b = x.billing || {}, T = j.job_type;
+    const bv = k => b[k] ?? c[k] ?? '';
+    const firm = !!(bv('company_name') || bv('ico')), tel = c.phone || phones((d.event.title || '') + '\n' + (d.event.description || ''))[0];
+    const pos = $('.body') ? $('.body').scrollTop : 0;
+    frame('Pracovný list', `${fd(j.job_date)} · ${j.code}`, `<form id="sf" onsubmit="return false">
+      <div class="c"><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><select class="i" name="job_type" style="width:auto;font-weight:600" aria-label="Druh práce">${Object.entries(TYPE).map(([k, v]) => `<option value="${k}" ${k === T ? 'selected' : ''}>${v}</option>`).join('')}</select><span class="pill ${j.status === 'done' ? 'ok' : ''}">${esc(ST[j.status] || '')}</span></div>
+        <p style="font-weight:700;font-size:18px;margin-top:10px">${esc(c.name || 'Zákazník')}</p><p class="mu hid" style="max-height:110px;overflow:auto">${esc(plain(d.event.title))}</p>
+        <div class="acts">${tel ? `<a class="btn s" href="tel:${esc(tel)}">Zavolať</a>` : ''}${d.event.location ? `<a class="btn s" href="${esc(mapUrl(d.event.location))}" target="_blank" rel="noopener">Navigovať</a>` : ''}<button type="button" class="btn s k" data-a="card">Karta zákazníka</button></div></div>
+      ${c.tech_note ? `<div class="c" style="border-left:5px solid #d6141a"><h3>Poznámka pre technika</h3><p class="hid">${esc(c.tech_note)}</p></div>` : ''}
+      <div class="c"><h3>Interná poznámka</h3><p class="mu">Zákazník ju nevidí. Zapíše sa na začiatok popisu v kalendári.</p>${area('internal_note', '<span style="position:absolute;clip-path:inset(50%)">Interná poznámka</span>', j.internal_note, 'napr. kľúč je u suseda, konzolu treba vymeniť')}</div>
+      <div class="c"><h3>Údaje na faktúru</h3><p class="mu">Automaticky sa zapíšu na začiatok popisu v kalendári.</p>
+        ${inp('billing_name', 'Meno a priezvisko', bv('billing_name') || c.name, 'autocomplete="off"')}${inp('billing_address', 'Ulica a číslo', bv('billing_address'), 'autocomplete="off"')}
+        <div class="g2">${inp('billing_zip', 'PSČ', bv('billing_zip'), 'inputmode="numeric" autocomplete="off"')}${inp('billing_city', 'Mesto / obec', bv('billing_city'), 'autocomplete="off"')}</div>
+        <div class="g2">${inp('phone', 'Telefón', bv('phone'), 'type="tel" autocomplete="off"')}${inp('email', 'E-mail', bv('email'), 'type="email" autocomplete="off"')}</div>
+        <label class="ck" style="margin-top:6px"><input type="checkbox" data-a="firm" ${firm ? 'checked' : ''}><span>Faktúra na firmu</span></label>
+        <div id="firm" ${firm ? '' : 'hidden'}>${inp('company_name', 'Názov firmy', bv('company_name'))}<div class="g2">${inp('ico', 'IČO', bv('ico'), 'inputmode="numeric"')}${inp('dic', 'DIČ', bv('dic'), 'inputmode="numeric"')}</div>${inp('ic_dph', 'IČ DPH', bv('ic_dph'))}</div></div>
+      <div class="c"><h3>Klimatizácie a záruka</h3>${warr(d.warranty)}</div>
+      <div class="c" id="phs">${photosHtml(d)}</div>
+      <div class="c"><h3>${T === 'montaz' ? 'Protokol o montáži a odovzdaní' : T === 'cistenie' ? 'Protokol o čistení' : T === 'servis' ? 'Servisný protokol' : 'Záznam z obhliadky'}</h3>
+      ${T === 'montaz' ? `${matHtml(d)}<h4>Skúšky</h4>${ck('vacuum_test_done', 'Vákuová skúška vykonaná', p.vacuum_test_done)}<div class="g2">${inp('vacuum_test_value', 'Vákuum (mbar)', p.vacuum_test_value, num)}${inp('vacuum_duration', 'Trvanie (min)', p.vacuum_duration, num)}</div>${ck('pressure_test_done', 'Tlaková skúška dusíkom vykonaná', p.pressure_test_done)}${inp('nitrogen_value', 'Tlak (bar)', p.nitrogen_value, num)}
+        ${ck('cooling_ok', 'Chladenie vyskúšané', p.cooling_ok)}${ck('heating_ok', 'Kúrenie vyskúšané', p.heating_ok)}${inp('outlet_temp', 'Teplota vyfukovaného vzduchu (°C)', p.outlet_temp, num)}
+        <h4>Kontrola a odovzdanie</h4>${ck('condensate_check', 'Odtok kondenzátu vyskúšaný', p.condensate_check)}${ck('electrical_check', 'Elektrické zapojenie skontrolované', p.electrical_check)}${ck('customer_trained', 'Zákazník zaškolený (ovládač, wifi aplikácia, čistenie)', p.customer_trained)}${ck('cleanup_ok', 'Pracovisko upratané', p.cleanup_ok)}`
+      : T === 'cistenie' ? `<div class="g2">${inp('x_indoor_cleaned', 'Vyčistené vnútorné (ks)', x.indoor_cleaned, num)}${inp('x_outdoor_cleaned', 'Vyčistené vonkajšie (ks)', x.outdoor_cleaned, num)}</div>${ck('x_filters', 'Filtre, lamely a ventilátor vyčistené', x.filters)}${ck('x_disinfect', 'Antibakteriálne ošetrenie', x.disinfect)}${ck('condensate_check', 'Odvod kondenzátu prečistený a vyskúšaný', p.condensate_check)}${ck('cooling_ok', 'Chladenie vyskúšané', p.cooling_ok)}${ck('heating_ok', 'Kúrenie vyskúšané', p.heating_ok)}${area('findings', 'Čo sme zistili (porucha, opotrebenie, chybový kód)', p.findings)}`
+      : T === 'servis' ? `${area('x_reported', 'Nahlásená porucha', x.reported)}${inp('x_error_code', 'Chybový kód', x.error_code)}${area('findings', 'Čo sme zistili', p.findings)}${area('work_done', 'Čo sme urobili', p.work_done)}${inp('x_parts', 'Použité diely', x.parts)}${ck('cooling_ok', 'Chladenie vyskúšané', p.cooling_ok)}${ck('heating_ok', 'Kúrenie vyskúšané', p.heating_ok)}${ck('x_fixed', 'Porucha odstránená', x.fixed)}${matHtml(d)}`
+      : area('findings', 'Poznámky z obhliadky', p.findings)}</div>
+      <div class="c"><h3>Čo zostalo nedokončené / čo chýba</h3>${area('x_unfinished', 'Vyplň iba vtedy, ak práca nie je úplne dokončená. Bude aj v protokole pre zákazníka.', x.unfinished, 'napr. chýba krytka lišty, treba prísť ešte raz')}</div>
+      ${T === 'obhliadka' ? '' : `<div class="c"><h3>Pripomienky a podpis zákazníka</h3>${area('customer_complaints', 'Pripomienky, sťažnosti zákazníka', p.customer_complaints)}${inp('customer_signed_name', 'Meno zákazníka', p.customer_signed_name || c.name)}
+        <p class="mu" style="margin:12px 0 6px">Podpis zákazníka</p>${p.customer_signature && !SH.resign ? `<img class="sigimg" src="${esc(p.customer_signature)}" alt="Podpis zákazníka"><button type="button" class="btn s" style="margin-top:8px" data-a="resign">Podpísať znova</button>` : '<canvas class="pad" aria-label="Miesto na podpis"></canvas><button type="button" class="btn s" style="margin-top:8px" data-a="clr">Vymazať podpis</button>'}</div>`}
+      <p class="mu" id="synced">${p.updated_at ? 'Naposledy uložené ' + fd(iso(new Date(p.updated_at))) + ' o ' + hm(p.updated_at) + '. ' : ''}${d.sync ? (d.sync.error ? 'Prenos do kalendára zlyhal: ' + esc(d.sync.error) : d.sync.pending ? 'Do kalendára a na Drive sa prenesie do niekoľkých minút.' : 'Prenesené do kalendára a na Drive.') : ''}</p>
+      </form>`, { bar: `<div class="bar"><button type="button" class="btn" data-a="save">Uložiť</button>${j.status === 'done' ? `<button type="button" class="btn p" data-a="pdf" data-j="${esc(j.id)}">Protokol (PDF)</button>` : '<button type="button" class="btn p" data-a="done">Dokončiť</button>'}</div>` });
+    const f = $('#sf'); f.addEventListener('input', () => { SH.dirty = true; total(); draft(); }); f.addEventListener('change', onChange);
+    pad(); total(); $('.body').scrollTop = pos;
+  }
+  let dT = 0; function draft() { clearTimeout(dT); dT = setTimeout(() => { if (SH && $('#sf')) try { localStorage.setItem(dk(SH.d.job.id), JSON.stringify({ t: Date.now(), v: collect(true) })); } catch {} }, 600); }
+  const nf = v => { const n = parseFloat(String(v || '').replace(',', '.')); return isFinite(n) ? n : null; };
+  function total() { const el = $('#mtot'); if (!el) return; let t = 0; $$('.mt').forEach(r => { const q = nf($('[name=q]', r).value), p = nf($('[name=p]', r).value); if (q && p) t += q * p; }); el.textContent = t ? 'Spolu navyše: ' + (Math.round(t * 100) / 100).toLocaleString('sk-SK') + ' €' : ''; }
+  function pad() {
+    const cv = $('canvas.pad'); SH.sig = null; if (!cv) return;
+    const k = Math.min(2, devicePixelRatio || 1), r = cv.getBoundingClientRect(); cv.width = r.width * k; cv.height = r.height * k;
+    const g = cv.getContext('2d'); g.lineWidth = 2.6 * k; g.lineCap = g.lineJoin = 'round'; g.strokeStyle = '#111'; let on = false; const S = SH.sig = { cv, drawn: false, clear() { g.clearRect(0, 0, cv.width, cv.height); S.drawn = false; } };
+    const at = e => { const b = cv.getBoundingClientRect(); return [(e.clientX - b.left) * cv.width / b.width, (e.clientY - b.top) * cv.height / b.height]; };
+    cv.addEventListener('pointerdown', e => { on = true; cv.setPointerCapture(e.pointerId); g.beginPath(); g.moveTo(...at(e)); e.preventDefault(); });
+    cv.addEventListener('pointermove', e => { if (!on) return; g.lineTo(...at(e)); g.stroke(); S.drawn = true; SH.dirty = true; e.preventDefault(); });
+    ['pointerup', 'pointercancel'].forEach(n => cv.addEventListener(n, () => { on = false; }));
+  }
+  const PF = ['vacuum_test_done', 'vacuum_test_value', 'vacuum_duration', 'pressure_test_done', 'nitrogen_value', 'cooling_ok', 'heating_ok', 'outlet_temp', 'condensate_check', 'electrical_check', 'customer_trained', 'cleanup_ok', 'customer_complaints', 'work_done', 'findings', 'customer_signed_name'];
+  const BF = ['billing_name', 'billing_address', 'billing_city', 'billing_zip', 'company_name', 'ico', 'dic', 'ic_dph', 'email', 'phone'];
+  function collect(noSig) {
+    const f = $('#sf'), g = n => { const e = f.elements[n]; return !e ? undefined : e.type === 'checkbox' ? e.checked : e.value.trim(); };
+    const o = { job_id: SH.d.job.id, job_type: g('job_type'), internal_note: g('internal_note'), protocol: {}, extra: {}, billing: {} };
+    PF.forEach(n => { const v = g(n); if (v !== undefined) o.protocol[n] = v; });
+    if ('cooling_ok' in o.protocol) o.protocol.ac_test_done = !!(o.protocol.cooling_ok || o.protocol.heating_ok);
+    [...f.elements].forEach(e => { if (/^x_/.test(e.name)) o.extra[e.name.slice(2)] = g(e.name); }); if (g('material_other') !== undefined) o.extra.material_other = g('material_other');
+    const firm = f.querySelector('[data-a=firm]').checked;
+    BF.forEach(n => { o.billing[n] = !firm && ['company_name', 'ico', 'dic', 'ic_dph'].includes(n) ? '' : g(n); });
+    if ($('.mt')) o.materials = $$('.mt').map(r => ({ material_id: r.dataset.m, quantity: nf($('[name=q]', r).value) || 0, price_eur: nf($('[name=p]', r).value) }));
+    if (!noSig && SH.sig && SH.sig.drawn) o.customer_signature = SH.sig.cv.toDataURL('image/png');
+    return o;
+  }
+  function restore(o) {
+    const f = $('#sf'); if (!f || !o) return; const s = (n, v) => { const e = f.elements[n]; if (!e || v === undefined || v === null) return; if (e.type === 'checkbox') e.checked = !!v; else e.value = v; };
+    s('internal_note', o.internal_note); Object.entries(o.protocol || {}).forEach(([k, v]) => s(k, v)); Object.entries(o.extra || {}).forEach(([k, v]) => { s('x_' + k, v); if (k === 'material_other') s(k, v); }); Object.entries(o.billing || {}).forEach(([k, v]) => s(k, v));
+    if (o.billing && (o.billing.company_name || o.billing.ico)) { f.querySelector('[data-a=firm]').checked = true; $('#firm').hidden = false; }
+    (o.materials || []).forEach(m => { const r = $$('.mt').find(z => z.dataset.m === m.material_id); if (r) { $('[name=q]', r).value = m.quantity || ''; if (m.price_eur != null) $('[name=p]', r).value = m.price_eur; } }); total();
+  }
+  let saving = null;
+  function saveSheet(done, quiet) { if (saving) return saving; saving = doSave(done, quiet).finally(() => { saving = null; }); return saving; }
+  async function doSave(done, quiet) {
+    const d = SH.d, id = d.job.id, body = collect();
+    if (done) {
+      const miss = d.required.filter(t => !d.photos.some(p => p.photo_type === t)).map(t => PHOTO[t]);
+      const sig = d.job.job_type === 'obhliadka' || body.customer_signature || (d.protocol && d.protocol.customer_signature && !SH.resign);
+      if (miss.length || !sig) { msg('Ešte sa nedá dokončiť. ' + (miss.length ? 'Chýbajú fotky: ' + miss.join(', ') + '. ' : '') + (sig ? '' : 'Chýba podpis zákazníka.'), 'e'); return false; }
+      body.done = true;
+    }
+    if (!quiet) { msg('Ukladám…', 'i'); $$('.bar .btn').forEach(b => { b.disabled = true; }); }
+    try {
+      const r = await api('save', body); SH.dirty = false; SH.resign = false; try { localStorage.removeItem(dk(id)); } catch {}
+      if (quiet) return true;
+      if (r.job && !r.queued) SH.d = r; sheetHtml(); msg(r.queued ? 'Bez internetu – uložené v telefóne, odošle sa samo.' : done ? 'Hotovo. Protokol si otvoríš tlačidlom dole.' : 'Uložené.', r.queued ? 'i' : '');
+      return true;
+    } catch (e) { if (!quiet) { msg('Uloženie zlyhalo: ' + e.message, 'e'); $$('.bar .btn').forEach(b => { b.disabled = false; }); } return false; }
+  }
+  function shrink(file, max) { return new Promise((res, rej) => { const im = new Image(), u = URL.createObjectURL(file); im.onload = () => { const k = Math.min(1, max / Math.max(im.width, im.height)), cv = document.createElement('canvas'); cv.width = Math.round(im.width * k); cv.height = Math.round(im.height * k); cv.getContext('2d').drawImage(im, 0, 0, cv.width, cv.height); URL.revokeObjectURL(u); res(cv.toDataURL('image/jpeg', 0.85)); }; im.onerror = () => rej(new Error('Fotku sa nepodarilo otvoriť.')); im.src = u; }); }
+  async function onChange(e) {
+    const t = e.target;
+    if (t.name === 'job_type') { const v = collect(true); if (SH.sig && SH.sig.drawn) SH.keep = 1; SH.d.job.job_type = t.value; if (await saveSheet(false)) restore({ ...v, job_type: undefined }); return; }
+    if (t.dataset.a === 'firm') { $('#firm').hidden = !t.checked; return; }
+    if (!t.dataset.t || !t.files.length) return;
+    const ty = t.dataset.t, box = t.closest('.pt'), files = [...t.files]; box.classList.add('busy');
+    try { let n = 0; for (const f of files) { msg(`Nahrávam fotku${files.length > 1 ? ` ${++n}/${files.length}` : ''}…`, 'i'); const r = await api('photo_add', { job_id: SH.d.job.id, photo_type: ty, data: await shrink(f, /^serial/.test(ty) ? 2400 : 1600) }); if (!SH) return; if (!SH.d.photos.some(p => p.id === r.id)) SH.d.photos.push(r); } msg('Fotka uložená.'); }
+    catch (err) { msg('Fotku sa nepodarilo nahrať: ' + err.message, 'e'); }
+    if (SH && $('#phs')) $('#phs').innerHTML = photosHtml(SH.d);
+  }
+
+  /* ---------- Karta zákazníka ---------- */
+  const scrCard = jid => async () => {
+    frame('Karta zákazníka', '', '<div class="ld">Načítavam…</div>');
+    const d = await api('card', { job_id: jid }), c = d.customer; CARD = d;
+    const box = (t, h) => `<div class="c"><h3>${t}</h3>${h}</div>`, none = t => `<p class="em">${t}</p>`;
+    const kv = a => { const f = a.filter(([, v]) => v); return f.length ? `<div class="kv">${f.map(([k, v]) => `<span>${k}</span><span class="hid">${v}</span>`).join('')}</div>` : ''; };
+    const adr = d.locations.map(l => [[l.street, l.house_number].filter(Boolean).join(' '), [l.postal_code, l.city].filter(Boolean).join(' ')].filter(Boolean).join(', ')).filter(Boolean);
+    const tel = p => p ? `<a href="tel:${esc(p)}">${esc(telF(p))}</a>` : '';
+    frame('Karta zákazníka', c.code, `${box(esc(c.name || 'Zákazník'), kv([['Telefón', tel(c.phone)], ['Telefón 2', tel(c.phone_secondary)], ['E-mail', esc(c.email)], ['Adresa', adr.map(esc).join('<br>')]]) + (adr[0] ? `<div class="acts"><a class="btn s" href="${esc(mapUrl(adr[0]))}" target="_blank" rel="noopener">Navigovať</a></div>` : ''))}
+      ${box('Interné poznámky', c.internal_note || d.job_notes.length ? (c.internal_note ? `<p class="hid">${esc(c.internal_note)}</p>` : '') + d.job_notes.map(n => `<div class="li"><span class="mu">${fd(n.date)}</span><p class="hid">${esc(n.note)}</p></div>`).join('') : none('Žiadne poznámky.'))}
+      ${box('Poznámky pre technikov', c.tech_note ? `<p class="hid">${esc(c.tech_note)}</p>` : none('Žiadne poznámky.'))}
+      ${box('Kontaktné osoby', d.contacts.length ? d.contacts.map(k => `<div class="li"><b>${esc(k.name)}</b>${k.role ? ' · ' + esc(k.role) : ''}<div>${[tel(k.phone), esc(k.email)].filter(Boolean).join(' · ')}</div>${k.note ? `<div class="mu">${esc(k.note)}</div>` : ''}</div>`).join('') : none('Žiadne ďalšie kontakty.'))}
+      ${box('Firemné a fakturačné údaje', kv([['Firma', esc(c.company_name)], ['Meno', esc(c.billing_name)], ['Adresa', esc([c.billing_address, [c.billing_zip, c.billing_city].filter(Boolean).join(' ')].filter(Boolean).join(', '))], ['IČO', esc(c.ico)], ['DIČ', esc(c.dic)], ['IČ DPH', esc(c.ic_dph)]]) || none('Zatiaľ nie sú zapísané. Vyplníš ich v pracovnom liste.'))}
+      ${box('Spokojnosť, hodnotenie, sťažnosti', [...d.feedback.map(f => `<div class="li"><b>Spokojnosť ${f.overall_score != null ? esc(f.overall_score) : ''}</b> <span class="mu">${fd(f.submitted_at)}</span>${f.comment ? `<p class="hid">${esc(f.comment)}</p>` : ''}</div>`), ...d.reviews.map(r => `<div class="li"><b>${'★'.repeat(r.rating || 0)} ${esc(r.platform || 'Recenzia')}</b> <span class="mu">${fd(r.review_date)}</span>${r.review_text ? `<p class="hid">${esc(r.review_text)}</p>` : ''}</div>`), ...d.complaints.map(r => `<div class="li"><span class="pill ${r.status === 'resolved' ? 'ok' : 'r'}">sťažnosť – ${r.status === 'resolved' ? 'vyriešená' : 'otvorená'}</span> <span class="mu">${fd(r.opened_at)}</span><p class="hid">${esc(r.description)}</p>${r.resolution ? `<p class="mu">Riešenie: ${esc(r.resolution)}</p>` : ''}</div>`)].join('') || none('Zatiaľ nič.'))}
+      ${box('Klimatizácie, záruka, čistenie', warr(d.warranty))}
+      ${box('Predchádzajúce práce', d.jobs.length ? d.jobs.map((j, i) => `<div class="li"><b>${fd(j.date) || 'bez dátumu'} · ${esc(TYPE[j.type] || j.type || '')}</b>${j.date === d.today ? ' <span class="pill w">dnes</span>' : ''}<p class="hid mu">${esc(plain(j.text).slice(0, 260))}</p>${j.can_open ? `<button type="button" class="btn s" style="margin-top:6px" data-a="cardev" data-i="${i}">Otvoriť záznam</button>` : ''}</div>`).join('') + '<p class="mu" style="margin-top:8px">Záznam v kalendári sa odtiaľto dá otvoriť iba v deň práce.</p>' : none('Žiadne.'))}`);
+  };
+  let CARD = null;
+
+  /* ---------- Čo chýba v sklade ---------- */
+  const stockHtml = d => `<div class="c"><h3>Nahlásiť, čo chýba</h3><form id="stf" onsubmit="return false">${inp('item', 'Čo chýba?', '', 'placeholder="napr. medená rúrka 1/4 – 3/8"')}<div class="g2">${inp('qty', 'Koľko?', '', 'placeholder="napr. 10 m"')}${inp('note', 'Poznámka', '')}</div><div class="acts"><button type="button" class="btn p" data-a="stadd" style="flex:1">Nahlásiť</button></div></form></div>
+    <div class="c"><h3>Nahlásené</h3>${d.items.length ? d.items.map(s => `<div class="li"><div style="display:flex;gap:8px;justify-content:space-between"><b>${esc(s.item)}${s.qty ? ' · ' + esc(s.qty) : ''}</b><span class="pill ${s.status === 'done' ? 'ok' : s.status === 'ordered' ? 'w' : s.status === 'open' ? 'r' : ''}" style="flex:none;align-self:flex-start">${SR[s.status] || s.status}</span></div>${s.note ? `<p>${esc(s.note)}</p>` : ''}<p class="mu">${fd(s.created_at)} · ${esc(s.who || '')}</p>${!tech && s.status !== 'done' && s.status !== 'cancelled' ? `<div class="acts" style="margin-top:4px">${s.status === 'open' ? `<button type="button" class="btn s" data-a="stst" data-id="${s.id}" data-s="ordered">Objednané</button>` : ''}<button type="button" class="btn s" data-a="stst" data-id="${s.id}" data-s="done">Doručené</button></div>` : ''}${s.mine && s.status === 'open' && tech ? `<button type="button" class="btn s" style="margin-top:4px" data-a="stst" data-id="${s.id}" data-s="cancelled">Zrušiť</button>` : ''}</div>`).join('') : '<p class="em">Nič nechýba.</p>'}</div>`;
+  async function scrStock() { frame('Čo chýba v sklade', '', '<div class="ld">Načítavam…</div>', { nav: 'box' }); const d = await api('stock', {}); frame('Čo chýba v sklade', '', stockHtml(d), { nav: 'box' }); }
+  async function scrMe() { frame('Účet', '', `<div class="c"><p style="font-weight:700">${esc(me.name || '')}</p><p class="mu">${esc(me.email)}</p><p style="margin-top:10px">V kalendári vidíš svoj tím, najviac 10 dní dozadu. Ceny sú viditeľné pri práci zo včera, dneška a najbližších 2 dní.</p><div class="acts"><button type="button" class="btn" data-a="logout">Odhlásiť sa</button></div></div>`, { nav: 'me' }); }
+
+  /* ---------- Kliknutia ---------- */
+  async function onClick(e) {
+    const b = e.target.closest('[data-a]'); if (!b || (b.tagName === 'INPUT' && b.type === 'checkbox')) return; const a = b.dataset.a;
+    try {
+      if (a === 'back') return back();
+      if (a === 'retry') return draw();
+      if (a === 'tab') { await leave(); return push({ cal: scrCal, box: scrStock, me: scrMe }[b.dataset.k], true); }
+      if (a === 'today') { CAL.day = iso(new Date()); return draw(); }
+      if (a === 'mode') { CAL.mode = b.dataset.k; try { localStorage.setItem('mkx-mode', CAL.mode); } catch {} return draw(); }
+      if (a === 'goday') { CAL.day = b.dataset.d; CAL.mode = 'day'; return draw(); }
+      if (a === 'msel') { CAL.day = b.dataset.d; return draw(); }
+      if (a === 'cal') { const n = +b.dataset.n; if (CAL.mode === 'month') { const d = dt(CAL.day.slice(0, 8) + '01'); d.setMonth(d.getMonth() + n); CAL.day = iso(d); } else CAL.day = add(CAL.day, n * (CAL.mode === 'week' ? (innerWidth < 620 ? 3 : 7) : CAL.mode === 'list' ? 14 : 1)); return draw(); }
+      if (a === 'ev') return push(scrEvent(CAL.list[+b.dataset.i]));
+      if (a === 'opensheet') { const ev = EV; return push(scrSheet(() => EVS && EVS.job ? api('sheet', { job_id: EVS.job.id }) : api('open', { cal: ev.cal, id: ev.id }))); }
+      if (a === 'card') { const id = SH.d.job.id; if (SH.dirty) await saveSheet(false, true); return push(scrCard(id)); }
+      if (a === 'cardev') { const j = CARD.jobs[+b.dataset.i]; const r = await api('calendar', { start: j.date, days: 1 }); const ev = r.events.find(x => x.id === j.event_id); if (!ev) throw new Error('Záznam sa v kalendári nenašiel.'); return push(scrEvent(ev)); }
+      if (a === 'save') return saveSheet(false);
+      if (a === 'done') return saveSheet(true);
+      if (a === 'clr') { SH.sig && SH.sig.clear(); return; }
+      if (a === 'resign') { const v = collect(true); SH.resign = true; sheetHtml(); restore(v); return; }
+      if (a === 'st') { const i = $('[name=q]', b.closest('.mt')); i.value = Math.max(0, (nf(i.value) || 0) + +b.dataset.n) || ''; SH.dirty = true; total(); draft(); return; }
+      if (a === 'phdel') { if (b.dataset.sure !== '1') { b.dataset.sure = '1'; b.style.background = '#d6141a'; msg('Ťukni na ✕ ešte raz a fotka sa zmaže.', 'i'); return; } await api('photo_del', { id: b.dataset.id }); SH.d.photos = SH.d.photos.filter(p => p.id !== b.dataset.id); $('#phs').innerHTML = photosHtml(SH.d); msg('Fotka zmazaná.'); return; }
+      if (a === 'snfix') { const w = b.closest('.sn'); w.innerHTML = `<input class="i" value="${esc(b.dataset.v)}" aria-label="Sériové číslo" style="padding:8px"><button type="button" data-a="snsave" data-id="${esc(b.dataset.id)}">Uložiť číslo</button>`; $('input', w).focus(); return; }
+      if (a === 'snsave') { const v = $('input', b.closest('.sn')).value, r = await api('serial_fix', { photo_id: b.dataset.id, serial: v }); if (r.photos) { SH.d.photos = r.photos; SH.d.warranty = r.warranty; } $('#phs').innerHTML = photosHtml(SH.d); msg('Číslo uložené.'); return; }
+      if (a === 'full') { const o = document.createElement('div'); o.className = 'full'; o.innerHTML = `<img src="${esc(b.src)}" alt="${esc(b.alt)}"><button type="button" aria-label="Zavrieť">✕</button>`; o.onclick = () => o.remove(); (root || document.body).appendChild(o); return; }
+      if (a === 'pdf') return openPdf(b);
+      if (a === 'stadd') { const f = $('#stf').elements; const d = await api('stock', { op: 'add', item: f.item.value, qty: f.qty.value, note: f.note.value }); if (d.items) frame('Čo chýba v sklade', '', stockHtml(d), { nav: 'box' }); msg(d.queued ? 'Bez internetu – odošle sa samo.' : 'Nahlásené, kancelária to vidí.'); return; }
+      if (a === 'stst') { const d = await api('stock', { op: 'status', id: b.dataset.id, status: b.dataset.s }); if (d.items) frame('Čo chýba v sklade', '', stockHtml(d), { nav: 'box' }); return; }
+      if (a === 'logout') { if (window.__mkLogout) await window.__mkLogout(); return; }
+    } catch (err) { msg(err.message, 'e'); }
+  }
+  async function openPdf(b) {
+    const w = window.open('', '_blank'); const t = b.textContent; b.textContent = 'Pripravujem PDF…'; b.disabled = true;
+    try { if (SH && SH.dirty) await saveSheet(false, true); const r = await api('pdf', { job_id: b.dataset.j }); if (w) w.location = r.url; else location.href = r.url; } catch (e) { if (w) w.close(); if (root) msg('PDF: ' + e.message, 'e'); else b.insertAdjacentText('afterend', ' ' + e.message); }
+    b.textContent = t; b.disabled = false;
+  }
+  window.addEventListener('beforeunload', () => { if (SH && SH.dirty && $('#sf')) try { localStorage.setItem(dk(SH.d.job.id), JSON.stringify({ t: Date.now(), v: collect(true) })); } catch {} });
+
+  window.MKTech = {
+    async start(who) { tech = true; me = who; document.body.innerHTML = ''; document.title = 'Masterklima'; shell(); await push(scrCal, true); },
+    // kancelária: ten istý pracovný list v prekrytí
+    openEvent(ev, close) { shell(); onClose = close; stack = []; return push(scrSheet(() => api('open', { cal: ev.calendarId || ev.calendar_id || ev.cal, id: ev.id || ev.event_id }))); },
+    openJob(id, close) { shell(); onClose = close; stack = []; return push(scrSheet(() => api('sheet', { job_id: id }))); },
+    openStock(close) { shell(); onClose = close; stack = []; return push(scrStock); },
+    /** Vyplnený list a fotky do detailu udalosti v kancelárskom kalendári. */
+    async eventBox(el, id) { style(); el.classList.add('mkx-in'); try { const s = await api('event_sheet', { id }); el.innerHTML = s.job ? `<div class="mkx" style="position:static;display:block;background:none;z-index:0">${filled(s)}</div>` : ''; el.onclick = onClick; return s; } catch (e) { el.innerHTML = ''; return null; } },
+  };
+})();
