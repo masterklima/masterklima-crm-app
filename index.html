@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="hu">
+<html lang="sk">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -17,12 +17,13 @@
   #mkLogin b{font-size:26px;display:block;margin-bottom:6px}
   #mkLogin p{color:#bbb}#mkLogin .s{font-size:13px;color:#888}
   #mkBtn{display:flex;justify-content:center;margin:18px 0}
-  #mkNet{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(74px + env(safe-area-inset-bottom));background:#b45f06;color:#fff;font:600 13px Inter,system-ui,sans-serif;padding:6px 12px;border-radius:20px;z-index:9998;display:none}
+  #mkNet{pointer-events:none;position:fixed;left:50%;transform:translateX(-50%);bottom:calc(74px + env(safe-area-inset-bottom));background:#b45f06;color:#fff;font:600 13px Inter,system-ui,sans-serif;padding:6px 12px;border-radius:20px;z-index:9998;display:none}
   #mkNet.on{display:block}
   #mkMsg{position:fixed;bottom:20px;left:0;right:0;text-align:center;color:#f88;font-size:14px}
 </style>
 <script src="config.js"></script>
 <script src="https://accounts.google.com/gsi/client" async></script>
+<script src="tech.js"></script>
 <script src="app.js"></script>
 </head>
 <body>
