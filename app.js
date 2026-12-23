@@ -111,7 +111,15 @@
   MAP.crmDocUrl = json => ({ fn: 'crm-docs', body: Object.assign(J(json), { action: 'doc_url' }) });
   const NOT_YET = { crmMailList: 'Pošta', crmMailThread: 'Pošta' };
 
+  let techTeam = null; // technik (alebo náhľad technika): kalendár ide cez crm-tech, kde platí 10 dní a pravidlo cien
+  async function techCalendar(start, days){
+    const t = await run('crmTech', [JSON.stringify(Object.assign({ action: 'calendar', start, days }, techTeam.as ? { as_team: techTeam.as } : {}))]), d = JSON.parse(t);
+    if (d.error) return t;
+    const teams = []; d.events.forEach(e => { if (!teams.find(x => x.name === e.team)) teams.push({ name: e.team, color: e.color }); });
+    return JSON.stringify({ events: d.events.map(e => ({ id: e.id, calendarId: e.cal, team: e.team, color: e.color, title: e.title || '', description: e.description, location: e.location, start: e.start, end: e.end, allDay: e.allDay })), teams, missing: [], synced_at: d.synced_at });
+  }
   async function run(name, args){
+    if (name === 'crmCalendar' && techTeam) return techCalendar(args[0], args[1]);
     if (name === 'crmThumbs' || name === 'crmPhoto') return photoApi({ action: name === 'crmThumbs' ? 'thumbs' : 'full', ids: name === 'crmThumbs' ? J(args[0]) : [args[0]] });
     if (name === 'crmMailApi') return photoApi(J(args[0]));
     if (NOT_YET[name]) return notAvail(NOT_YET[name]);
@@ -194,14 +202,12 @@
     catch (e) { document.getElementById('mkMsg').textContent = e.message; sessClear(); idToken = null; window.__mkStarted = false; showLogin(); return; }
     const lg = document.getElementById('mkLogin'); if (lg) lg.style.display = 'none';
     const as = me.role === 'admin' ? new URLSearchParams(location.search).get('technik') : null; // napr. ?technik=Tím 1 – náhľad pre vedenie
-    if (me.role === 'technician' || as){
-      await window.MKTech.start(as ? Object.assign({}, me, { name: 'Náhľad technika – ' + as }) : me, as); netListeners(); badge(); updateQueueBadge(); flushQueue(); cachePrune();
-      watchVersion();
-      if (navigator.onLine) { const d = me.today; const next = n => { const x = new Date(d + 'T12:00:00'); x.setDate(x.getDate() + n); return x.toISOString().slice(0, 10); }; for (let i = 0; i <= C.offlineDaysAhead; i++) run('crmTech', [JSON.stringify({ action: 'calendar', start: next(i), days: 1 })]).catch(() => {}); }
-      return;
-    }
+    const isTech = me.role === 'technician' || !!as;
+    if (isTech) techTeam = { as };
     try { html = await post('crm-api', { action: 'ui' }); const d = JSON.parse(html); if (d.error) throw new Error(d.error); html = d.html; cachePut('ui', html); }
     catch (e) { const hit = await cacheGet('ui'); if (!hit) { document.getElementById('mkMsg').textContent = e.message; showLogin(); return; } html = hit.v; offlineBadge(true); }
+    if (isTech && !/name="crm-role"/.test(html)) html = html.replace('<head>', '<head><meta name="crm-role" content="technician">');
+    if (!isTech) html = html.replace('<meta name="crm-role" content="technician">', '');
     window.__mkRunner = makeRunner;
     const gis = window.google && window.google.accounts;
     const inject = `<script>${shimSrc}<\/script><link rel="manifest" href="manifest.webmanifest"><meta name="theme-color" content="#111111"><link rel="apple-touch-icon" href="icon-192.png"><script src="tech.js" defer><\/script>`;
@@ -211,10 +217,12 @@
     await new Promise(r => { const f = () => document.body ? r() : setTimeout(f, 20); f(); });
     netListeners(); badge(); updateQueueBadge(); flushQueue(); cachePrune();
     prefetch();
-    userMenu(me); watchVersion();
+    while (!window.MKTech || !document.querySelector('main')) await new Promise(r => setTimeout(r, 30));
+    if (isTech) window.MKTech.startTech(as ? Object.assign({}, me, { name: 'Náhľad technika – ' + as }) : me, as);
+    userMenu(me, as); watchVersion();
   }
   /* ---------- Nová verzia + odhlásenie ---------- */
-  const VER = '2026-12-23.7';
+  const VER = '2026-12-23.8';
   async function checkVersion(force){
     try { const v = (await (await fetch('version.json?' + Date.now(), { cache: 'no-store' })).json()).v; if (v === VER) return false;
       let b = document.getElementById('mkVer'); if (!b){ b = document.createElement('button'); b.id = 'mkVer'; b.type = 'button'; b.textContent = 'Nová verzia – ťukni a obnov'; b.style.cssText = 'position:fixed;left:50%;transform:translateX(-50%);top:calc(8px + env(safe-area-inset-top));z-index:9998;background:#17683a;color:#fff;border:0;border-radius:24px;padding:12px 18px;font:600 15px Inter,system-ui,sans-serif;box-shadow:0 4px 14px #0005;cursor:pointer'; b.onclick = window.__mkReload; document.body.appendChild(b); } return true;
@@ -222,12 +230,12 @@
   }
   window.__mkReload = async () => { try { await Promise.all(['./', 'index.html', 'app.js', 'tech.js', 'config.js', 'sw.js'].map(u => fetch(u, { cache: 'reload' }))); } catch {} location.reload(); };
   function watchVersion(){ checkVersion(); document.addEventListener('visibilitychange', () => { if (!document.hidden) checkVersion(); }); setInterval(checkVersion, 15 * 60e3); }
-  function userMenu(me){
+  function userMenu(me, as){
     const h = document.querySelector('header .brand') || document.querySelector('header'); if (!h || document.getElementById('mkUser')) return;
     const st = document.createElement('style'); st.textContent = '#mkUser{margin-left:auto;position:relative;flex:none}#mkUser summary{list-style:none;cursor:pointer;width:40px;height:40px;border-radius:50%;background:#333;color:#fff;display:flex;align-items:center;justify-content:center;font:700 16px Inter,system-ui,sans-serif}#mkUser summary::-webkit-details-marker{display:none}#mkUser div{position:absolute;right:0;top:46px;z-index:60;background:#fff;color:#141414;border-radius:12px;box-shadow:0 8px 28px #0006;padding:8px;min-width:230px;font:15px Inter,system-ui,sans-serif}#mkUser small{display:block;padding:8px 10px;color:#666;overflow-wrap:anywhere}#mkUser button{display:block;width:100%;text-align:left;border:0;background:none;font:600 15px Inter,system-ui,sans-serif;color:#141414;padding:12px 10px;border-radius:8px;cursor:pointer}#mkUser button:hover{background:#f1f1f3}header .brand{display:flex;align-items:center;width:100%}'; document.head.appendChild(st);
-    const d = document.createElement('details'); d.id = 'mkUser'; d.innerHTML = '<summary aria-label="Účet">' + (me.email || '?')[0].toUpperCase() + '</summary><div><small></small><button type="button" data-u="tech">Pozrieť ako technik (Tím 1)</button><button type="button" data-u="ref">Obnoviť aplikáciu</button><button type="button" data-u="out">Odhlásiť sa</button></div>';
+    const d = document.createElement('details'); d.id = 'mkUser'; d.innerHTML = '<summary aria-label="Účet">' + (me.email || '?')[0].toUpperCase() + '</summary><div><small></small>' + (as ? '<button type="button" data-u="adm">Späť do kancelárie</button>' : me.role === 'admin' ? '<button type="button" data-u="tech">Pozrieť ako technik (Tím 1)</button>' : '') + '<button type="button" data-u="ref">Obnoviť aplikáciu</button><button type="button" data-u="out">Odhlásiť sa</button></div>';
     d.querySelector('small').textContent = me.email || ''; h.appendChild(d);
-    d.addEventListener('click', async e => { const b = e.target.closest('[data-u]'); if (!b) return; if (b.dataset.u === 'ref') return window.__mkReload(); if (b.dataset.u === 'tech'){ location.href = './?technik=' + encodeURIComponent('Tím 1'); return; } try { await window.__mkLogout(); } catch (err) { d.querySelector('small').textContent = err.message; } });
+    d.addEventListener('click', async e => { const b = e.target.closest('[data-u]'); if (!b) return; if (b.dataset.u === 'ref') return window.__mkReload(); if (b.dataset.u === 'adm'){ location.href = './'; return; } if (b.dataset.u === 'tech'){ location.href = './?technik=' + encodeURIComponent('Tím 1'); return; } try { await window.__mkLogout(); } catch (err) { d.querySelector('small').textContent = err.message; } });
   }
   // a következő napok naptára előre letöltődik, hogy terepen net nélkül is meglegyen
   async function prefetch(){

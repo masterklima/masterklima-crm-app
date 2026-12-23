@@ -91,69 +91,21 @@
   }
   function frame(title, sub, html, o) {
     o = o || {};
-    root.innerHTML = `<div class="x-top">${stack.length > 1 || !tech ? '<button type="button" data-a="back" aria-label="Späť">← Späť</button>' : ''}<b>${esc(title)}${sub ? `<br><small>${esc(sub)}</small>` : ''}</b>${o.right || ''}</div><div class="x-msg" role="status"></div><div class="x-body"><div class="in">${html}</div></div>${o.bar || ''}${tech && o.nav ? nav(o.nav) : ''}`;
+    root.innerHTML = `<div class="x-top"><button type="button" data-a="back" aria-label="Späť">← Späť</button><b>${esc(title)}${sub ? `<br><small>${esc(sub)}</small>` : ''}</b>${o.right || ''}</div><div class="x-msg" role="status"></div><div class="x-body"><div class="in">${html}</div></div>${o.bar || ''}`;
   }
-  const ic = { cal: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>', box: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 8l9-5 9 5v8l-9 5-9-5z"/><path d="M3 8l9 5 9-5M12 13v8"/></svg>', me: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="8" r="4"/><path d="M4 21c1-5 4-7 8-7s7 2 8 7"/></svg>' };
-  const nav = c => `<nav class="nav">${[['cal', 'Kalendár'], ['box', 'Čo chýba v sklade'], ['me', 'Účet']].map(([k, t]) => `<button type="button" data-a="tab" data-k="${k}" aria-current="${k === c}">${ic[k]}${t}</button>`).join('')}</nav>`;
   function msg(t, k) { const m = $('.x-msg'); if (m) { m.className = 'x-msg ' + (k ? 'x-' + k : ''); m.textContent = t || ''; } }
-  async function push(scr, replace) { if (replace) stack = []; stack.push(scr); if (tech && !replace) history.pushState({ mk: stack.length }, ''); await draw(); }
+  async function push(scr) { stack.push(scr); history.pushState({ mkx: stack.length }, ''); await draw(); }
   async function draw() { const s = stack[stack.length - 1]; if (!s) return; try { await s(); } catch (e) { frame('Chyba', '', `<div class="x-c"><p>${esc(e.message)}</p><div class="x-acts"><button class="btn" type="button" data-a="retry">Skúsiť znova</button></div></div>`); } }
   async function leave() { if (SH && SH.dirty) await saveSheet(false, true); SH = null; }
   async function back(pop) {
-    if (tech && !pop && stack.length > 1) { history.back(); return; }
+    if (!pop) { history.back(); return; } // tlačidlo Späť v telefóne a šípka hore robia to isté
     await leave(); stack.pop();
-    if (!stack.length) { if (tech) { stack = [scrCal]; return draw(); } root.remove(); root = null; if (onClose) { const f = onClose; onClose = null; f(); } return; }
+    if (!stack.length) { if (root) root.remove(); root = null; if (onClose) { const f = onClose; onClose = null; f(); } return; }
     draw();
   }
   let onClose = null;
-  window.addEventListener('popstate', () => { if (tech && root && stack.length > 1) back(true); });
-
-  /* ---------- Kalendár ---------- */
-  const CAL = { mode: 'day', day: null, ev: {}, today: null, min: null };
-  try { CAL.mode = localStorage.getItem('mkx-mode') || 'day'; } catch {}
-  const range = () => CAL.mode === 'month' ? [mon(CAL.day.slice(0, 8) + '01'), 42] : CAL.mode === 'week' ? (innerWidth < 620 ? [CAL.day, 3] : [mon(CAL.day), 7]) : [CAL.day, 1];
-  async function scrCal() {
-    if (!CAL.day) CAL.day = iso(new Date());
-    if (!$('.cb')) frame('Kalendár', '', '<div class="x-ld">Načítavam…</div>', { nav: 'cal' });
-    const [st, n] = range(), d = await api('calendar', { start: st, days: n });
-    CAL.today = d.today; CAL.min = d.minDate; CAL.list = d.events; CAL.sync = d.synced_at;
-    const right = `<button type="button" data-a="today">Dnes</button>`;
-    const t = dt(CAL.day);
-    const title = CAL.mode === 'month' ? MN[t.getMonth()] + ' ' + t.getFullYear() : CAL.mode === 'week' ? `${fd(st).replace(/ \d{4}$/, '')} – ${fd(add(st, n - 1)).replace(/ \d{4}$/, '')}` : `${DN[t.getDay()]} ${t.getDate()}. ${t.getMonth() + 1}.`;
-    const old = CAL.min && (CAL.mode === 'month' ? add(st, 41) : add(st, n - 1)) < CAL.min;
-    frame('Kalendár', '', `<div class="seg">${[['day', 'Deň'], ['week', innerWidth < 620 ? '3 dni' : 'Týždeň'], ['month', 'Mesiac'], ['list', 'Zoznam']].map(([k, x]) => `<button type="button" data-a="mode" data-k="${k}" aria-pressed="${CAL.mode === k}">${x}</button>`).join('')}</div>
-      <div class="cb"><button type="button" data-a="cal" data-n="-1" aria-label="Predchádzajúce">‹</button><h2>${title}</h2><button type="button" data-a="cal" data-n="1" aria-label="Ďalšie">›</button></div>
-      ${old ? '<div class="x-c">Záznamy staršie ako 10 dní sa nedajú zobraziť.</div>' : CAL.mode === 'month' ? month(st) : CAL.mode === 'list' ? '' : grid(st, n)}
-      ${CAL.mode === 'list' && !old ? await agenda() : ''}
-      ${CAL.sync ? `<p class="mu" style="margin-top:10px">Kalendár aktualizovaný ${fd(iso(new Date(CAL.sync)))} o ${hm(CAL.sync)}</p>` : ''}`, { nav: 'cal', right });
-    const b = $('.x-body'), nw = $('[data-first]'); if (nw && b) b.scrollTop = 0;
-  }
-  const evBtn = (e, i, x) => `<button type="button" class="x-ev" style="--c:${esc(e.color || '#777')};${x || ''}" data-a="ev" data-i="${i}"><b>${e.allDay ? '' : hm(e.start)}${e.job && e.job.status === 'done' ? ' ✓' : ''}</b>${esc(plain(e.title).replace(/^\s*M?\s*\d{1,2}[:.]\d{2}\s*(-\s*\d{1,2}[:.]\d{2})?\s*,?/, '').slice(0, 160))}</button>`;
-  function grid(st, n) {
-    const days = [...Array(n)].map((_, i) => add(st, i)), H = 56;
-    const L = CAL.list.map((e, i) => ({ e, i })), timed = L.filter(x => !x.e.allDay);
-    const lo = Math.min(7, ...timed.map(x => Math.floor(mins(x.e.start) / 60))), hi = Math.max(18, ...timed.map(x => Math.ceil(Math.min(1440, mins(x.e.end || x.e.start) || 1440) / 60)));
-    let h = `<div class="tg" style="grid-template-columns:44px repeat(${n},minmax(0,1fr));--h:${H}px"><div class="hh" style="cursor:default"></div>${days.map(d => `<div class="hh ${d === CAL.today ? 'x-t' : ''}" data-a="goday" data-d="${d}">${DS[dt(d).getDay()]}<b>${dt(d).getDate()}</b></div>`).join('')}`;
-    if (L.some(x => x.e.allDay)) h += `<div class="x-ad" style="border-left:0"></div>${days.map(d => `<div class="x-ad">${L.filter(x => x.e.allDay && x.e.day === d).map(x => evBtn(x.e, x.i)).join('')}</div>`).join('')}`;
-    h += `<div style="padding-top:0">${[...Array(hi - lo)].map((_, k) => `<div class="hr" style="height:${H}px">${k ? lo + k + ':00' : ''}</div>`).join('')}</div>`;
-    for (const d of days) {
-      const it = timed.filter(x => x.e.day === d).map(x => { const s = mins(x.e.start); let en = x.e.end ? mins(x.e.end) : s + 60; if (en <= s) en = s + 60; return { ...x, s, en: Math.max(en, s + 40) }; }).sort((a, b) => a.s - b.s || b.en - a.en);
-      // prekrývajúce sa udalosti vedľa seba
-      let grp = [], gEnd = -1; const flush = () => { const cols = []; for (const x of grp) { let k = cols.findIndex(c => c <= x.s); if (k < 0) { k = cols.length; cols.push(0); } cols[k] = x.en; x.k = k; } for (const x of grp) x.w = cols.length; grp = []; };
-      for (const x of it) { if (x.s >= gEnd && grp.length) { flush(); gEnd = -1; } grp.push(x); gEnd = Math.max(gEnd, x.en); } flush();
-      const now = new Date(), nm = now.getHours() * 60 + now.getMinutes();
-      h += `<div class="co" style="height:${(hi - lo) * H}px">${it.map(x => evBtn(x.e, x.i, `top:${(x.s - lo * 60) / 60 * H + 1}px;height:${(x.en - x.s) / 60 * H - 2}px;left:calc(${x.k / x.w * 100}% + 1px);width:calc(${100 / x.w}% - 3px)`)).join('')}${d === CAL.today && nm > lo * 60 && nm < hi * 60 ? `<div class="x-now" style="top:${(nm - lo * 60) / 60 * H}px"></div>` : ''}</div>`;
-    }
-    return h + '</div>' + (n === 1 && !CAL.list.length ? '<p class="em">Na tento deň nie je nič naplánované.</p>' : '');
-  }
-  function month(st) {
-    const m = CAL.day.slice(0, 7);
-    let h = `<div class="mg">${[1, 2, 3, 4, 5, 6, 0].map(i => `<div class="x-h">${DS[i]}</div>`).join('')}`;
-    for (let i = 0; i < 42; i++) { const d = add(st, i), l = CAL.list.filter(e => e.day === d); h += `<button type="button" class="md ${d.slice(0, 7) !== m ? 'x-o' : ''} ${d === CAL.today ? 'x-t' : ''} ${d === CAL.day ? 'x-s' : ''}" data-a="msel" data-d="${d}" aria-label="${fd(d)}, ${l.length} udalostí"><i>${+d.slice(8)}</i>${l.slice(0, 3).map(e => `<em style="--c:${esc(e.color || '#777')}">${esc((e.allDay ? '' : hm(e.start) + ' ') + plain(e.title).replace(/^\s*M?\s*\d{1,2}[:.]\d{2}\s*,?\s*/, ''))}</em>`).join('')}${l.length > 3 ? `<em style="--c:#fff">+${l.length - 3}</em>` : ''}</button>`; }
-    return h + '</div>' + rows(CAL.list.map((e, i) => ({ e, i })).filter(x => x.e.day === CAL.day), CAL.day);
-  }
-  const rows = (l, d) => `<h3 style="font-size:16px;margin-top:16px">${DN[dt(d).getDay()]} ${fd(d)}${d === CAL.today ? ' · dnes' : ''}</h3>${l.length ? l.map(({ e, i }) => `<button type="button" class="er" style="--c:${esc(e.color || '#777')}" data-a="ev" data-i="${i}"><time>${e.allDay ? '—' : hm(e.start)}</time><span><span class="tt">${esc(plain(e.title))}</span>${e.job ? `<span class="x-pill ${e.job.status === 'done' ? 'x-ok' : 'x-w'}">${esc(ST[e.job.status] || '')}${e.job.photos ? ' · fotky ' + e.job.photos : ''}</span>` : ''}</span></button>`).join('') : '<p class="em">Nič naplánované.</p>'}`;
-  async function agenda() { const d = await api('calendar', { start: CAL.day, days: 14 }); CAL.list = d.events; let h = ''; for (let i = 0; i < 14; i++) { const x = add(CAL.day, i), l = d.events.map((e, k) => ({ e, i: k })).filter(o => o.e.day === x); if (l.length || !i) h += rows(l, x); } return h; }
+  window.addEventListener('popstate', e => { if (root && stack.length) { e.stopImmediatePropagation(); back(true); } }, true);
+  function reset(close) { shell(); onClose = close || null; for (let i = stack.length; i > 0; i--) stack.pop(); }
 
   /* ---------- Udalosť ---------- */
   const scrEvent = ev => async () => {
@@ -329,8 +281,8 @@
   /* ---------- Čo chýba v sklade ---------- */
   const stockHtml = d => `<div class="x-c"><h3>Nahlásiť, čo chýba</h3><form id="stf" onsubmit="return false">${inp('st_item', 'Čo chýba?', '', 'placeholder="napr. medená rúrka 1/4 – 3/8"')}<div class="g2">${inp('st_qty', 'Koľko?', '', 'placeholder="napr. 10 m"')}${inp('st_note', 'Poznámka', '')}</div><div class="x-acts"><button type="button" class="btn x-p" data-a="stadd" style="flex:1">Nahlásiť</button></div></form></div>
     <div class="x-c"><h3>Nahlásené</h3>${d.items.length ? d.items.map(s => `<div class="x-li"><div style="display:flex;gap:8px;justify-content:space-between"><b>${esc(s.item)}${s.qty ? ' · ' + esc(s.qty) : ''}</b><span class="x-pill ${s.status === 'done' ? 'x-ok' : s.status === 'ordered' ? 'x-w' : s.status === 'open' ? 'x-r' : ''}" style="flex:none;align-self:flex-start">${SR[s.status] || s.status}</span></div>${s.note ? `<p>${esc(s.note)}</p>` : ''}<p class="mu">${fd(s.created_at)} · ${esc(s.who || '')}</p>${!tech && s.status !== 'done' && s.status !== 'cancelled' ? `<div class="x-acts" style="margin-top:4px">${s.status === 'open' ? `<button type="button" class="btn x-s" data-a="stst" data-id="${s.id}" data-s="ordered">Objednané</button>` : ''}<button type="button" class="btn x-s" data-a="stst" data-id="${s.id}" data-s="done">Doručené</button></div>` : ''}${s.mine && s.status === 'open' && tech ? `<button type="button" class="btn x-s" style="margin-top:4px" data-a="stst" data-id="${s.id}" data-s="cancelled">Zrušiť</button>` : ''}</div>`).join('') : '<p class="em">Nič nechýba.</p>'}</div>`;
-  async function scrStock() { frame('Čo chýba v sklade', '', '<div class="x-ld">Načítavam…</div>', { nav: 'box' }); const d = await api('stock', {}); frame('Čo chýba v sklade', '', stockHtml(d), { nav: 'box' }); }
-  async function scrMe() { frame('Účet', '', `<div class="x-c"><p style="font-weight:700">${esc(me.name || '')}</p><p class="mu">${esc(me.email)}</p><p style="margin-top:10px">V kalendári vidíš svoj tím, najviac 10 dní dozadu. Ceny sú viditeľné pri práci zo včera, dneška a najbližších 2 dní.</p><div class="x-acts"><button type="button" class="btn" data-a="reload">Obnoviť aplikáciu</button>${asTeam ? '<a class="btn" href="./">Späť do kancelárie</a>' : ""}<button type="button" class="btn" data-a="logout">Odhlásiť sa</button></div></div>`, { nav: 'me' }); }
+  async function scrStock() { frame('Čo chýba v sklade', '', '<div class="x-ld">Načítavam…</div>'); const d = await api('stock', {}); frame('Čo chýba v sklade', '', stockHtml(d)); }
+  async function scrMe() { frame('Účet', '', `<div class="x-c"><p style="font-weight:700">${esc(me.name || '')}</p><p class="mu">${esc(me.email)}</p><p style="margin-top:10px">V kalendári vidíš svoj tím, najviac 10 dní dozadu. Ceny sú viditeľné pri práci zo včera, dneška a najbližších 2 dní.</p><div class="x-acts"><button type="button" class="btn" data-a="reload">Obnoviť aplikáciu</button>${asTeam ? '<a class="btn" href="./">Späť do kancelárie</a>' : ""}<button type="button" class="btn" data-a="logout">Odhlásiť sa</button></div></div>`); }
 
   /* ---------- Kliknutia ---------- */
   async function onClick(e) {
@@ -338,13 +290,6 @@
     try {
       if (a === 'back') return back();
       if (a === 'retry') return draw();
-      if (a === 'tab') { await leave(); return push({ cal: scrCal, box: scrStock, me: scrMe }[b.dataset.k], true); }
-      if (a === 'today') { CAL.day = iso(new Date()); return draw(); }
-      if (a === 'mode') { CAL.mode = b.dataset.k; try { localStorage.setItem('mkx-mode', CAL.mode); } catch {} return draw(); }
-      if (a === 'goday') { CAL.day = b.dataset.d; CAL.mode = 'day'; return draw(); }
-      if (a === 'msel') { CAL.day = b.dataset.d; return draw(); }
-      if (a === 'cal') { const n = +b.dataset.n; if (CAL.mode === 'month') { const d = dt(CAL.day.slice(0, 8) + '01'); d.setMonth(d.getMonth() + n); CAL.day = iso(d); } else CAL.day = add(CAL.day, n * (CAL.mode === 'week' ? (innerWidth < 620 ? 3 : 7) : CAL.mode === 'list' ? 14 : 1)); return draw(); }
-      if (a === 'ev') return push(scrEvent(CAL.list[+b.dataset.i]));
       if (a === 'opensheet') { const ev = EV; return push(scrSheet(() => EVS && EVS.job ? api('sheet', { job_id: EVS.job.id }) : api('open', { cal: ev.cal, id: ev.id }))); }
       if (a === 'card') { const id = SH.d.job.id; if (SH.dirty) await saveSheet(false, true); return push(scrCard(id)); }
       if (a === 'cardev') { const j = CARD.jobs[+b.dataset.i]; const r = await api('calendar', { start: j.date, days: 1 }); const ev = r.events.find(x => x.id === j.event_id); if (!ev) throw new Error('Záznam sa v kalendári nenašiel.'); return push(scrEvent(ev)); }
@@ -358,8 +303,8 @@
       if (a === 'snsave') { const v = $('input', b.closest('.sn')).value, r = await api('serial_fix', { photo_id: b.dataset.id, serial: v }); if (r.photos) { SH.d.photos = r.photos; SH.d.warranty = r.warranty; } $('#phs').innerHTML = photosHtml(SH.d); msg('Číslo uložené.'); return; }
       if (a === 'full') { const o = document.createElement('div'); o.className = 'full'; o.innerHTML = `<img src="${esc(b.src)}" alt="${esc(b.alt)}"><button type="button" aria-label="Zavrieť">✕</button>`; o.onclick = () => o.remove(); (root || document.body).appendChild(o); return; }
       if (a === 'pdf') return openPdf(b);
-      if (a === 'stadd') { const f = $('#stf').elements; const d = await api('stock', { op: 'add', item: f.st_item.value, qty: f.st_qty.value, note: f.st_note.value }); if (d.items) frame('Čo chýba v sklade', '', stockHtml(d), { nav: 'box' }); msg(d.queued ? 'Bez internetu – odošle sa samo.' : 'Nahlásené, kancelária to vidí.'); return; }
-      if (a === 'stst') { const d = await api('stock', { op: 'status', id: b.dataset.id, status: b.dataset.s }); if (d.items) frame('Čo chýba v sklade', '', stockHtml(d), { nav: 'box' }); return; }
+      if (a === 'stadd') { const f = $('#stf').elements; const d = await api('stock', { op: 'add', item: f.st_item.value, qty: f.st_qty.value, note: f.st_note.value }); if (d.items) frame('Čo chýba v sklade', '', stockHtml(d)); msg(d.queued ? 'Bez internetu – odošle sa samo.' : 'Nahlásené, kancelária to vidí.'); return; }
+      if (a === 'stst') { const d = await api('stock', { op: 'status', id: b.dataset.id, status: b.dataset.s }); if (d.items) frame('Čo chýba v sklade', '', stockHtml(d)); return; }
       if (a === 'reload') { window.__mkReload && window.__mkReload(); return; }
       if (a === 'logout') { if (window.__mkLogout) await window.__mkLogout(); return; }
     } catch (err) { msg(err.message, 'e'); }
@@ -371,13 +316,21 @@
   }
   window.addEventListener('beforeunload', () => { if (SH && SH.dirty && $('#sf')) try { localStorage.setItem(dk(SH.d.job.id), JSON.stringify({ t: Date.now(), v: collect(true) })); } catch {} });
 
+  /* Technik: ten istý kalendár ako v kancelárii (modul CRM v režime technika), dole Kalendár / Sklad / Účet. */
+  function techNav(who) {
+    me = who; style();
+    const s = document.createElement('style'); s.textContent = 'body.tech nav.tnav{position:fixed;left:0;right:0;bottom:0;display:grid;grid-template-columns:repeat(3,1fr);background:#141414;border-top:3px solid var(--red,#d6141a);z-index:6;padding-bottom:env(safe-area-inset-bottom)}nav.tnav button{background:none;border:0;color:#cfcfcc;font:600 12px Inter,system-ui,sans-serif;min-height:58px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;cursor:pointer}nav.tnav button i{font-style:normal;font-size:18px}nav.tnav button[aria-current=true]{color:#fff}nav.tnav button[aria-current=true] i{color:var(--red,#d6141a)}body.tech main{padding-bottom:96px}body.tech .search{display:none!important}@media(min-width:900px){body.tech .kd,body.tech .mc-panel{left:0!important}}'; document.head.appendChild(s);
+    const n = document.createElement('nav'); n.className = 'tnav'; n.setAttribute('aria-label', 'Hlavné menu');
+    n.innerHTML = '<button type="button" data-t="cal" aria-current="true"><i>▦</i>Kalendár</button><button type="button" data-t="box"><i>❒</i>Čo chýba v sklade</button><button type="button" data-t="me"><i>☺</i>Účet</button>';
+    n.addEventListener('click', e => { const b = e.target.closest('[data-t]'); if (!b) return; if (b.dataset.t === 'cal') return window.__showCal && window.__showCal(true); reset(); push(b.dataset.t === 'box' ? scrStock : scrMe); });
+    document.body.appendChild(n);
+  }
   window.MKTech = {
-    async start(who, team) { tech = true; asTeam = team || null; me = who; document.body.innerHTML = ''; document.title = 'Masterklima'; shell(); await push(scrCal, true); },
-    // kancelária: ten istý pracovný list v prekrytí
-    openEvent(ev, close) { shell(); onClose = close; stack = []; return push(scrSheet(() => api('open', { cal: ev.calendarId || ev.calendar_id || ev.cal, id: ev.id || ev.event_id }))); },
-    openJob(id, close) { shell(); onClose = close; stack = []; return push(scrSheet(() => api('sheet', { job_id: id }))); },
-    openStock(close) { shell(); onClose = close; stack = []; return push(scrStock); },
+    startTech(who, team) { tech = true; asTeam = team || null; techNav(who); },
+    openEvent(ev, close) { reset(close); return push(scrSheet(() => api('open', { cal: ev.calendarId || ev.calendar_id || ev.cal, id: ev.id || ev.event_id }))); },
+    openJob(id, close) { reset(close); return push(scrSheet(() => api('sheet', { job_id: id }))); },
+    openStock(close) { reset(close); return push(scrStock); },
     /** Vyplnený list a fotky do detailu udalosti v kancelárskom kalendári. */
-    async eventBox(el, id) { style(); el.classList.add('mkx-in'); try { const s = await api('event_sheet', { id }); el.innerHTML = s.job ? `<div class="mkx" style="position:static;display:block;background:none;z-index:0">${filled(s)}</div>` : ''; el.onclick = onClick; return s; } catch (e) { el.innerHTML = ''; return null; } },
+    async eventBox(el, id) { style(); try { const s = await api('event_sheet', { id }); el.innerHTML = s.job ? `<div class="mkx" style="position:static;display:block;background:none;z-index:0">${filled(s)}</div>` : ''; el.onclick = onClick; return s; } catch (e) { el.innerHTML = ''; return null; } },
   };
 })();
