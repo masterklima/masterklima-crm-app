@@ -25,8 +25,9 @@
   const mapUrl = q => 'https://www.google.com/maps/dir/?api=1&destination=' + encodeURIComponent(q);
   const mapIn = t => (String(t || '').match(/https?:\/\/(?:maps\.app\.goo\.gl|goo\.gl\/maps|(?:www\.)?google\.[a-z.]+\/maps)[^\s<"]*/) || [])[0];
 
+  let asTeam = null; // vedenie: náhľad ako technik tímu
   async function api(action, body) {
-    const r = await window.__mkRun('crmTech', [JSON.stringify(Object.assign({ action }, body || {}))]);
+    const r = await window.__mkRun('crmTech', [JSON.stringify(Object.assign({ action }, asTeam ? { as_team: asTeam } : {}, body || {}))]);
     const d = typeof r === 'string' ? JSON.parse(r) : r;
     if (d && d.error) throw new Error(d.error === 'unauthorized' ? 'Prihlásenie vypršalo, obnov stránku.' : d.error);
     return d;
@@ -227,7 +228,7 @@
         <div class="g2">${inp('phone', 'Telefón', bv('phone'), 'type="tel" autocomplete="off"')}${inp('email', 'E-mail', bv('email'), 'type="email" autocomplete="off"')}</div>
         <label class="ck" style="margin-top:6px"><input type="checkbox" data-a="firm" ${firm ? 'checked' : ''}><span>Faktúra na firmu</span></label>
         <div id="firm" ${firm ? '' : 'hidden'}>${inp('company_name', 'Názov firmy', bv('company_name'))}<div class="g2">${inp('ico', 'IČO', bv('ico'), 'inputmode="numeric"')}${inp('dic', 'DIČ', bv('dic'), 'inputmode="numeric"')}</div>${inp('ic_dph', 'IČ DPH', bv('ic_dph'))}</div></div>
-      <div class="c"><h3>Klimatizácie a záruka</h3>${warr(d.warranty)}</div>
+      <div class="c"><h3>Klimatizácie a záruka</h3>${warr(d.warranty)}${T === 'obhliadka' ? '' : `<label class="f"><span>Ďalšie čistenie</span><select class="i" name="x_next_cleaning_months">${[['', 'Bez zmeny'], ['6', 'o 6 mesiacov'], ['12', 'o 12 mesiacov'], ['24', 'o 24 mesiacov']].map(([k, v]) => `<option value="${k}" ${String(x.next_cleaning_months || '') === k ? 'selected' : ''}>${v}</option>`).join('')}</select></label>`}</div>
       <div class="c" id="phs">${photosHtml(d)}</div>
       <div class="c"><h3>${T === 'montaz' ? 'Protokol o montáži a odovzdaní' : T === 'cistenie' ? 'Protokol o čistení' : T === 'servis' ? 'Servisný protokol' : 'Záznam z obhliadky'}</h3>
       ${T === 'montaz' ? `${matHtml(d)}<h4>Skúšky</h4>${ck('vacuum_test_done', 'Vákuová skúška vykonaná', p.vacuum_test_done)}<div class="g2">${inp('vacuum_test_value', 'Vákuum (mbar)', p.vacuum_test_value, num)}${inp('vacuum_duration', 'Trvanie (min)', p.vacuum_duration, num)}</div>${ck('pressure_test_done', 'Tlaková skúška dusíkom vykonaná', p.pressure_test_done)}${inp('nitrogen_value', 'Tlak (bar)', p.nitrogen_value, num)}
@@ -370,7 +371,7 @@
   window.addEventListener('beforeunload', () => { if (SH && SH.dirty && $('#sf')) try { localStorage.setItem(dk(SH.d.job.id), JSON.stringify({ t: Date.now(), v: collect(true) })); } catch {} });
 
   window.MKTech = {
-    async start(who) { tech = true; me = who; document.body.innerHTML = ''; document.title = 'Masterklima'; shell(); await push(scrCal, true); },
+    async start(who, team) { tech = true; asTeam = team || null; me = who; document.body.innerHTML = ''; document.title = 'Masterklima'; shell(); await push(scrCal, true); },
     // kancelária: ten istý pracovný list v prekrytí
     openEvent(ev, close) { shell(); onClose = close; stack = []; return push(scrSheet(() => api('open', { cal: ev.calendarId || ev.calendar_id || ev.cal, id: ev.id || ev.event_id }))); },
     openJob(id, close) { shell(); onClose = close; stack = []; return push(scrSheet(() => api('sheet', { job_id: id }))); },
