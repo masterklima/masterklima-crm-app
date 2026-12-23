@@ -282,6 +282,25 @@
   const stockHtml = d => `<div class="x-c"><h3>Nahlásiť, čo chýba</h3><form id="stf" onsubmit="return false">${inp('st_item', 'Čo chýba?', '', 'placeholder="napr. medená rúrka 1/4 – 3/8"')}<div class="g2">${inp('st_qty', 'Koľko?', '', 'placeholder="napr. 10 m"')}${inp('st_note', 'Poznámka', '')}</div><div class="x-acts"><button type="button" class="btn x-p" data-a="stadd" style="flex:1">Nahlásiť</button></div></form></div>
     <div class="x-c"><h3>Nahlásené</h3>${d.items.length ? d.items.map(s => `<div class="x-li"><div style="display:flex;gap:8px;justify-content:space-between"><b>${esc(s.item)}${s.qty ? ' · ' + esc(s.qty) : ''}</b><span class="x-pill ${s.status === 'done' ? 'x-ok' : s.status === 'ordered' ? 'x-w' : s.status === 'open' ? 'x-r' : ''}" style="flex:none;align-self:flex-start">${SR[s.status] || s.status}</span></div>${s.note ? `<p>${esc(s.note)}</p>` : ''}<p class="mu">${fd(s.created_at)} · ${esc(s.who || '')}</p>${!tech && s.status !== 'done' && s.status !== 'cancelled' ? `<div class="x-acts" style="margin-top:4px">${s.status === 'open' ? `<button type="button" class="btn x-s" data-a="stst" data-id="${s.id}" data-s="ordered">Objednané</button>` : ''}<button type="button" class="btn x-s" data-a="stst" data-id="${s.id}" data-s="done">Doručené</button></div>` : ''}${s.mine && s.status === 'open' && tech ? `<button type="button" class="btn x-s" style="margin-top:4px" data-a="stst" data-id="${s.id}" data-s="cancelled">Zrušiť</button>` : ''}</div>`).join('') : '<p class="em">Nič nechýba.</p>'}</div>`;
   async function scrStock() { frame('Čo chýba v sklade', '', '<div class="x-ld">Načítavam…</div>'); const d = await api('stock', {}); frame('Čo chýba v sklade', '', stockHtml(d)); }
+  /* ---------- Nová udalosť v kalendári (technik) ---------- */
+  let newDay = null;
+  async function scrNew() {
+    frame('Nová udalosť', '', '<div class="x-ld">Načítavam…</div>'); const d = await api('cals', {}), day = newDay || d.today;
+    const hist = d.cals.filter(c => !/^Starý/.test(c.name)).concat(d.cals.filter(c => /^Starý/.test(c.name)));
+    frame('Nová udalosť', '', `<form id="nf" onsubmit="return false"><div class="x-c">${inp('n_title', 'Názov (čas, práca, meno, telefón, adresa)', '', 'placeholder="napr. čistenie, Ján Novák, 0905 123 456"')}
+      ${inp('n_day', 'Dátum', day, 'type="date"')}<label class="ck"><input type="checkbox" name="n_all" data-a="nall"><span>Celý deň</span></label><div class="g2" id="ntime">${inp('n_from', 'Od', '08:00', 'type="time"')}${inp('n_to', 'Do', '09:00', 'type="time"')}</div>
+      ${inp('n_loc', 'Adresa', '')}${area('n_desc', 'Popis', '')}
+      <label class="x-f"><span>Kalendár</span><select class="x-i" name="n_cal">${hist.map(c => `<option value="${esc(c.id)}">${esc(c.name)}</option>`).join('')}</select></label></div>
+      <p class="mu">Pri udalosti bude zapísané, že si ju vytvoril ty.</p></form>`, { bar: '<div class="x-bar"><button type="button" class="btn x-p" data-a="nsave">Pridať do kalendára</button></div>' });
+    $('[name=n_all]').addEventListener('change', e => { $('#ntime').hidden = e.target.checked; });
+    $('[name=n_from]').addEventListener('change', e => { const [h, m] = e.target.value.split(':').map(Number), to = $('[name=n_to]'); if (isFinite(h) && to.value <= e.target.value) to.value = String(Math.min(23, h + 1)).padStart(2, '0') + ':' + String(h >= 23 ? 59 : m).padStart(2, '0'); });
+  }
+  async function newSave(b) {
+    const f = $('#nf').elements, v = n => f[n].type === 'checkbox' ? f[n].checked : f[n].value.trim(); b.disabled = true; msg('Ukladám…', 'i');
+    try { const r = await api('event_new', { title: v('n_title'), day: v('n_day'), allDay: v('n_all'), from: v('n_from'), to: v('n_to'), location: v('n_loc'), description: v('n_desc'), cal: v('n_cal') });
+      onClose = () => { window.__calFresh && window.__calFresh(); }; if (r.queued) { msg('Bez internetu – odošle sa samo.', 'i'); setTimeout(() => back(), 1500); } else back();
+    } catch (e) { b.disabled = false; msg(e.message, 'e'); }
+  }
   async function scrMe() { frame('Účet', '', `<div class="x-c"><p style="font-weight:700">${esc(me.name || '')}</p><p class="mu">${esc(me.email)}</p><p style="margin-top:10px">V kalendári vidíš svoj tím, najviac 10 dní dozadu. Ceny sú viditeľné pri práci zo včera, dneška a najbližších 2 dní.</p><div class="x-acts"><button type="button" class="btn" data-a="reload">Obnoviť aplikáciu</button>${asTeam ? '<a class="btn" href="./">Späť do kancelárie</a>' : ""}<button type="button" class="btn" data-a="logout">Odhlásiť sa</button></div></div>`); }
 
   /* ---------- Kliknutia ---------- */
@@ -303,6 +322,7 @@
       if (a === 'snsave') { const v = $('input', b.closest('.sn')).value, r = await api('serial_fix', { photo_id: b.dataset.id, serial: v }); if (r.photos) { SH.d.photos = r.photos; SH.d.warranty = r.warranty; } $('#phs').innerHTML = photosHtml(SH.d); msg('Číslo uložené.'); return; }
       if (a === 'full') { const o = document.createElement('div'); o.className = 'full'; o.innerHTML = `<img src="${esc(b.src)}" alt="${esc(b.alt)}"><button type="button" aria-label="Zavrieť">✕</button>`; o.onclick = () => o.remove(); (root || document.body).appendChild(o); return; }
       if (a === 'pdf') return openPdf(b);
+      if (a === 'nsave') return newSave(b);
       if (a === 'stadd') { const f = $('#stf').elements; const d = await api('stock', { op: 'add', item: f.st_item.value, qty: f.st_qty.value, note: f.st_note.value }); if (d.items) frame('Čo chýba v sklade', '', stockHtml(d)); msg(d.queued ? 'Bez internetu – odošle sa samo.' : 'Nahlásené, kancelária to vidí.'); return; }
       if (a === 'stst') { const d = await api('stock', { op: 'status', id: b.dataset.id, status: b.dataset.s }); if (d.items) frame('Čo chýba v sklade', '', stockHtml(d)); return; }
       if (a === 'reload') { window.__mkReload && window.__mkReload(); return; }
@@ -324,6 +344,9 @@
     n.innerHTML = '<button type="button" data-t="cal" aria-current="true"><i>▦</i>Kalendár</button><button type="button" data-t="box"><i>❒</i>Čo chýba v sklade</button><button type="button" data-t="me"><i>☺</i>Účet</button>';
     n.addEventListener('click', e => { const b = e.target.closest('[data-t]'); if (!b) return; if (b.dataset.t === 'cal') return window.__showCal && window.__showCal(true); reset(); push(b.dataset.t === 'box' ? scrStock : scrMe); });
     document.body.appendChild(n);
+    const plus = document.createElement('button'); plus.type = 'button'; plus.className = 'mc-fab'; plus.textContent = '+'; plus.setAttribute('aria-label', 'Nová udalosť');
+    plus.addEventListener('click', e => { e.stopPropagation(); const s = document.querySelector('.mc-d.sel'); newDay = s ? s.dataset.mday : null; reset(); push(scrNew); }); document.body.appendChild(plus);
+    window.__calFresh = () => window.__showCal && window.__showCal(true);
   }
   window.MKTech = {
     startTech(who, team) { tech = true; asTeam = team || null; techNav(who); },
