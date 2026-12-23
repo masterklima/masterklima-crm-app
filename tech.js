@@ -124,6 +124,8 @@
     if (EV === ev && $('#flled')) { EVS = s; page(s); }
   };
   let EV = null, EVS = null;
+  const versHtml = s => (s.versions || []).length ? `<div class="x-c"><h3>Uložené verzie (${s.versions.length})</h3>${s.versions.map((v, i) => `<div class="x-li"><b>${v.no}. verzia${i ? '' : ' (aktuálna)'}</b><p class="mu">${fd(iso(new Date(v.saved_at)))} o ${hm(v.saved_at)}${v.who ? ' · ' + esc(v.who) : ''} · ${esc(ST[v.status] || v.status || '')}</p><div class="x-acts" style="margin-top:4px"><button type="button" class="btn x-s" data-a="ver" data-id="${esc(v.id)}">Zobraziť</button>${v.pdf ? `<button type="button" class="btn x-s" data-a="verpdf" data-id="${esc(v.id)}">PDF</button>` : ''}</div></div>`).join('')}</div>` : '';
+  const scrVer = id => async () => { frame('Uložená verzia', '', '<div class="x-ld">Načítavam…</div>'); const v = await api('version', { id }); frame(`${v.no}. verzia`, `${fd(iso(new Date(v.saved_at)))} o ${hm(v.saved_at)}${v.who ? ' · ' + v.who : ''}`, `<p class="mu" style="margin:0 0 10px">Iba na čítanie. Upravovať sa dá v pracovnom liste.</p>${filled(v)}`); };
 
   /** Vyplnený pracovný list na čítanie – použije ho aj kancelária v detaile udalosti. */
   function filled(s) {
@@ -133,12 +135,14 @@
     const bill = [b.company_name, b.billing_name, b.billing_address, [b.billing_zip, b.billing_city].filter(Boolean).join(' '), b.ico && 'IČO: ' + b.ico, b.dic && 'DIČ: ' + b.dic, b.ic_dph && 'IČ DPH: ' + b.ic_dph, b.email, b.phone].filter(Boolean).join('\n');
     return `<div class="x-c"><h3>Pracovný list <span class="x-pill ${j.status === 'done' ? 'x-ok' : 'x-w'}">${esc(ST[j.status] || j.status)}</span></h3>
       ${kv([['Druh práce', TYPE[j.job_type]], ['Interná poznámka', j.internal_note], ['Chýba / nedokončené', x.unfinished], ['Údaje na faktúru', bill], ...m, ['Iný materiál', x.material_other],
-        ...(j.job_type === 'montaz' && s.protocol ? [['Vákuová skúška', y(p.vacuum_test_done) + (p.vacuum_test_done && p.vacuum_duration ? ', ' + p.vacuum_duration + ' min' : '')], ['Tlaková skúška', y(p.pressure_test_done)], ['Skúška chladenia a kúrenia', y(p.cooling_ok && p.heating_ok)]] : []),
+        ...(j.job_type === 'montaz' && s.protocol ? [['Vákuová skúška', y(p.vacuum_test_done) + (p.vacuum_test_done && p.vacuum_duration ? ', ' + p.vacuum_duration + ' min' : '')], ['Tlaková skúška', y(p.pressure_test_done)], ['Skúška chladenia a kúrenia', y(p.cooling_ok && p.heating_ok)], ['Odtok kondenzátu', y(p.condensate_check)], ['Elektrické zapojenie', y(p.electrical_check)], ['Zákazník zaškolený', y(p.customer_trained)], ['Pracovisko dôkladne upratané', y(p.cleanup_ok)]] : []),
+        ...(j.job_type === 'cistenie' && s.protocol ? [['Vyčistené vnútorné (ks)', x.indoor_cleaned], ['Vyčistené vonkajšie (ks)', x.outdoor_cleaned], ['Filtre, lamely, ventilátor', y(x.filters)], ['Antibakteriálne ošetrenie', y(x.disinfect)], ['Odvod kondenzátu', y(p.condensate_check)], ['Skúška chladenia a kúrenia', y(p.cooling_ok && p.heating_ok)]] : []),
+        ...(j.job_type === 'servis' && s.protocol ? [['Nahlásená porucha', x.reported], ['Chybový kód', x.error_code], ['Použité diely', x.parts], ['Skúška chladenia a kúrenia', y(p.cooling_ok && p.heating_ok)], ['Porucha odstránená', y(x.fixed)]] : []),
         ['Vykonané práce', p.work_done], ['Zistenia', p.findings], ['Pripomienky zákazníka', p.customer_complaints], ['Podpísal', p.customer_signed_name]]) || '<p class="em">Zatiaľ nič vyplnené.</p>'}
       ${p.customer_signature ? `<img class="sigimg" style="margin-top:10px;height:90px" src="${esc(p.customer_signature)}" alt="Podpis zákazníka">` : ''}
-      <div class="x-acts">${s.protocol ? `<button type="button" class="btn x-s x-k" data-a="pdf" data-j="${esc(j.id)}">Protokol (PDF)</button>` : ''}${s.sync && s.sync.folder_url && s.role === 'admin' ? `<a class="btn x-s" href="${esc(s.sync.folder_url)}" target="_blank" rel="noopener">Priečinok na Drive</a>` : ''}</div>
+      <div class="x-acts">${s.no ? (s.pdf ? `<button type="button" class="btn x-s x-k" data-a="verpdf" data-id="${esc(s.id)}">PDF tejto verzie</button>` : '') : s.protocol ? `<button type="button" class="btn x-s x-k" data-a="pdf" data-j="${esc(j.id)}">Protokol (PDF)</button>` : ''}${s.sync && s.sync.folder_url && s.role === 'admin' ? `<a class="btn x-s" href="${esc(s.sync.folder_url)}" target="_blank" rel="noopener">Priečinok na Drive</a>` : ''}</div>
       ${s.sync ? `<p class="mu" style="margin-top:8px">${s.sync.error ? 'Prenos do kalendára zlyhal: ' + esc(s.sync.error) : s.sync.pending ? 'Do kalendára a na Drive sa prenesie do niekoľkých minút.' : 'Prenesené do kalendára a na Drive.'}</p>` : ''}</div>
-      ${s.photos.length ? `<div class="x-c"><h3>Fotky (${s.photos.length})</h3><div class="th">${s.photos.map(f => `<span><img loading="lazy" src="${esc(f.url)}" data-a="full" alt="${esc(PHOTO[f.photo_type] || '')}" title="${esc(PHOTO[f.photo_type] || '')}"></span>`).join('')}</div></div>` : ''}`;
+      ${s.photos.length ? `<div class="x-c"><h3>Fotky (${s.photos.length})</h3><div class="th">${s.photos.map(f => `<span><img loading="lazy" src="${esc(f.url)}" data-a="full" alt="${esc(PHOTO[f.photo_type] || '')}" title="${esc(PHOTO[f.photo_type] || '')}"></span>`).join('')}</div></div>` : ''}${versHtml(s)}`;
   }
 
   /* ---------- Pracovný list ---------- */
@@ -152,7 +156,7 @@
   function warr(l) { return l.length ? l.map(w => `<div class="x-li"><b>${esc(w.label)}</b>${w.isNew ? ' <span class="x-pill">nová montáž</span>' : ''}<div class="mu">${w.installed ? 'Montáž ' + fd(w.installed) + ' · ' : ''}${w.ext ? `záruka ${w.years} ${w.years > 4 ? 'rokov' : 'roky'} do <b>${fd(w.ext)}</b> pri ročnom servise (základná do ${fd(w.base)})` : 'záruka nie je zapísaná'}${w.last_cleaning ? '<br>Posledné čistenie ' + fd(w.last_cleaning) : ''}${w.next_cleaning ? ' · ďalšie čistenie ' + fd(w.next_cleaning) : ''}${w.serials && w.serials.length ? '<br>Sériové č.: ' + w.serials.map(esc).join(', ') : ''}</div></div>`).join('') : '<p class="em">K zákazníkovi zatiaľ nie je zapísaná žiadna klimatizácia.</p>'; }
   const vacMin = day => { const m = +String(day || '').slice(5, 7) || new Date().getMonth() + 1; return m >= 3 && m <= 9 ? '15' : '25'; }; // marec–september 15 min, október–február 25 min
   function photosHtml(d) {
-    const req = d.required, types = PORD.filter(t => t !== 'vacuum_gauge' || req.includes(t) || d.photos.some(p => p.photo_type === t)).filter(t => req.includes(t) || t === 'other' || /^serial_/.test(t) || d.photos.some(p => p.photo_type === t) || (['before', 'after'].includes(t)));
+    const req = d.required, types = PORD.filter(t => t !== 'vacuum_gauge' || req.includes(t) || d.photos.some(p => p.photo_type === t)).filter(t => req.includes(t) || t === 'other' || /^serial_/.test(t) || d.photos.some(p => p.photo_type === t) || ['before', 'after'].includes(t) || (d.job.job_type === 'montaz' && ['trunking', 'condensate'].includes(t)));
     if (d.photos.some(p => p.photo_type === 'serial_plate')) types.push('serial_plate');
     const miss = req.filter(t => !d.photos.some(p => p.photo_type === t));
     return `<h3>Fotky ${miss.length ? `<span class="x-pill x-w">chýba ${miss.length}</span>` : '<span class="x-pill x-ok">povinné sú hotové</span>'}</h3><div class="ph">${types.map(t => { const l = d.photos.filter(p => p.photo_type === t), m = req.includes(t);
@@ -194,7 +198,7 @@
       ${T === 'obhliadka' ? '' : `<div class="x-c"><h3>Pripomienky a podpis zákazníka</h3>${area('customer_complaints', 'Pripomienky, sťažnosti zákazníka', p.customer_complaints)}${T === 'montaz' ? '<p style="margin-top:12px">Svojím podpisom potvrdzujem, že nemám ďalšie výhrady k montáži. Klimatizáciu som prevzal v funkčnom stave a bola nainštalovaná podľa mojich predstáv.</p>' : ''}${inp('customer_signed_name', 'Meno zákazníka', p.customer_signed_name || c.name)}
         <p class="mu" style="margin:12px 0 6px">Podpis zákazníka</p>${p.customer_signature && !SH.resign ? `<img class="sigimg" src="${esc(p.customer_signature)}" alt="Podpis zákazníka"><button type="button" class="btn x-s" style="margin-top:8px" data-a="resign">Podpísať znova</button>` : '<canvas class="x-pad" aria-label="Miesto na podpis"></canvas><button type="button" class="btn x-s" style="margin-top:8px" data-a="clr">Vymazať podpis</button>'}</div>`}
       <p class="mu" id="synced">${p.updated_at ? 'Naposledy uložené ' + fd(iso(new Date(p.updated_at))) + ' o ' + hm(p.updated_at) + '. ' : ''}${d.sync ? (d.sync.error ? 'Prenos do kalendára zlyhal: ' + esc(d.sync.error) : d.sync.pending ? 'Do kalendára a na Drive sa prenesie do niekoľkých minút.' : 'Prenesené do kalendára a na Drive.') : ''}</p>
-      </form>`, { bar: `<div class="x-bar"><button type="button" class="btn" data-a="save">Uložiť</button>${j.status === 'done' ? `<button type="button" class="btn x-p" data-a="pdf" data-j="${esc(j.id)}">Protokol (PDF)</button>` : '<button type="button" class="btn x-p" data-a="done">Dokončiť</button>'}</div>` });
+      </form>${versHtml(d)}`, { bar: `<div class="x-bar"><button type="button" class="btn" data-a="save">Uložiť</button>${j.status === 'done' ? `<button type="button" class="btn x-p" data-a="pdf" data-j="${esc(j.id)}">Protokol (PDF)</button>` : '<button type="button" class="btn x-p" data-a="done">Dokončiť</button>'}</div>` });
     const f = $('#sf'); f.addEventListener('input', () => { SH.dirty = true; total(); draft(); }); f.addEventListener('change', onChange);
     pad(); total(); $('.x-body').scrollTop = pos;
   }
@@ -233,18 +237,19 @@
   let saving = null;
   function saveSheet(done, quiet) { if (saving) return saving; saving = doSave(done, quiet).finally(() => { saving = null; }); return saving; }
   async function doSave(done, quiet) {
-    const d = SH.d, id = d.job.id, body = collect();
+    const d = SH.d, id = d.job.id, body = collect(); let note = '';
     if (done) {
       const miss = d.required.filter(t => !d.photos.some(p => p.photo_type === t)).map(t => PHOTO[t]);
       const sig = d.job.job_type === 'obhliadka' || body.customer_signature || (d.protocol && d.protocol.customer_signature && !SH.resign);
-      if (miss.length || !sig) { msg('Ešte sa nedá dokončiť. ' + (miss.length ? 'Chýbajú fotky: ' + miss.join(', ') + '. ' : '') + (sig ? '' : 'Chýba podpis zákazníka.'), 'e'); return false; }
-      body.done = true;
+      // uloží sa vždy hneď; ak niečo chýba, práca zostane rozpracovaná
+      if (miss.length || !sig) note = 'Uložené, ale ešte nie je dokončené. ' + (miss.length ? 'Chýbajú fotky: ' + miss.join(', ') + '. ' : '') + (sig ? '' : 'Chýba podpis zákazníka.');
+      else body.done = true;
     }
     if (!quiet) { msg('Ukladám…', 'i'); $$('.x-bar .btn').forEach(b => { b.disabled = true; }); const b = $(done ? '.x-bar [data-a=done]' : '.x-bar [data-a=save]'); if (b) { b.classList.add('sav'); b.innerHTML = '<span class="spin" aria-hidden="true"></span>Ukladám…'; } }
     try {
       const r = await api('save', body); SH.dirty = false; SH.resign = false; try { localStorage.removeItem(dk(id)); } catch {}
       if (quiet) return true;
-      if (r.job && !r.queued) SH.d = r; sheetHtml(); msg(r.queued ? 'Bez internetu – uložené v telefóne, odošle sa samo.' : done ? 'Hotovo. Protokol si otvoríš tlačidlom dole.' : 'Protokol je uložený.', r.queued ? 'i' : '');
+      if (r.job && !r.queued) SH.d = r; sheetHtml(); msg(r.queued ? 'Bez internetu – uložené v telefóne, odošle sa samo.' : note || (done ? 'Hotovo, uložené. Protokol si otvoríš tlačidlom dole.' : 'Protokol je uložený.'), r.queued ? 'i' : note ? 'e' : '');
       const ok = $('.x-bar [data-a=save]'); // zelená fajka iba po potvrdení zo servera
       if (ok && !r.queued) { ok.classList.add('okk'); ok.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 13l4.5 4.5L19 7"/></svg>Uložené'; setTimeout(() => { if (ok.isConnected) { ok.classList.remove('okk'); ok.textContent = 'Uložiť'; } }, 3000); }
       return true;
@@ -335,6 +340,8 @@
       if (a === 'snsave') { const v = $('input', b.closest('.sn')).value, r = await api('serial_fix', { photo_id: b.dataset.id, serial: v }); if (r.photos) { SH.d.photos = r.photos; SH.d.warranty = r.warranty; } $('#phs').innerHTML = photosHtml(SH.d); msg('Číslo uložené.'); return; }
       if (a === 'full') { const o = document.createElement('div'); o.className = 'full'; o.innerHTML = `<img src="${esc(b.src)}" alt="${esc(b.alt)}"><button type="button" aria-label="Zavrieť">✕</button>`; o.onclick = () => o.remove(); (root || document.body).appendChild(o); return; }
       if (a === 'pdf') return openPdf(b);
+      if (a === 'verpdf') return openPdf(b, 'version', { id: b.dataset.id, pdf: true });
+      if (a === 'ver') { const id = b.dataset.id; if (SH && SH.dirty) await saveSheet(false, true); if (!root || !stack.length) reset(); return push(scrVer(id)); }
       if (a === 'nphdel') { newPh.splice(+b.dataset.i, 1); $('#nph').innerHTML = newPhHtml(); return; }
       if (a === 'nsave') return newSave(b);
       if (a === 'stadd') { const f = $('#stf').elements; const d = await api('stock', { op: 'add', item: f.st_item.value, qty: f.st_qty.value, note: f.st_note.value }); if (d.items) stShow(d); msg(d.queued ? 'Bez internetu – odošle sa samo.' : 'Nahlásené, kancelária to vidí.'); return; }
@@ -345,9 +352,9 @@
       if (a === 'logout') { if (window.__mkLogout) await window.__mkLogout(); return; }
     } catch (err) { msg(err.message, 'e'); }
   }
-  async function openPdf(b) {
+  async function openPdf(b, act, body) {
     const w = window.open('', '_blank'); const t = b.textContent; b.textContent = 'Pripravujem PDF…'; b.disabled = true;
-    try { if (SH && SH.dirty) await saveSheet(false, true); const r = await api('pdf', { job_id: b.dataset.j }); if (w) w.location = r.url; else location.href = r.url; } catch (e) { if (w) w.close(); if (root) msg('PDF: ' + e.message, 'e'); else b.insertAdjacentText('afterend', ' ' + e.message); }
+    try { if (SH && SH.dirty) await saveSheet(false, true); const r = await api(act || 'pdf', body || { job_id: b.dataset.j }); if (w) w.location = r.url; else location.href = r.url; } catch (e) { if (w) w.close(); if (root) msg('PDF: ' + e.message, 'e'); else b.insertAdjacentText('afterend', ' ' + e.message); }
     b.textContent = t; b.disabled = false;
   }
   window.addEventListener('beforeunload', () => { if (SH && SH.dirty && $('#sf')) try { localStorage.setItem(dk(SH.d.job.id), JSON.stringify({ t: Date.now(), v: collect(true) })); } catch {} });
