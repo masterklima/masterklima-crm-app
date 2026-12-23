@@ -193,6 +193,7 @@
     const as = me.role === 'admin' ? new URLSearchParams(location.search).get('technik') : null; // napr. ?technik=Tím 1 – náhľad pre vedenie
     if (me.role === 'technician' || as){
       await window.MKTech.start(as ? Object.assign({}, me, { name: 'Náhľad technika – ' + as }) : me, as); netListeners(); badge(); updateQueueBadge(); flushQueue(); cachePrune();
+      watchVersion();
       if (navigator.onLine) { const d = me.today; const next = n => { const x = new Date(d + 'T12:00:00'); x.setDate(x.getDate() + n); return x.toISOString().slice(0, 10); }; for (let i = 0; i <= C.offlineDaysAhead; i++) run('crmTech', [JSON.stringify({ action: 'calendar', start: next(i), days: 1 })]).catch(() => {}); }
       return;
     }
@@ -207,6 +208,23 @@
     await new Promise(r => { const f = () => document.body ? r() : setTimeout(f, 20); f(); });
     netListeners(); badge(); updateQueueBadge(); flushQueue(); cachePrune();
     prefetch();
+    userMenu(me); watchVersion();
+  }
+  /* ---------- Nová verzia + odhlásenie ---------- */
+  const VER = '2026-12-23.4';
+  async function checkVersion(force){
+    try { const v = (await (await fetch('version.json?' + Date.now(), { cache: 'no-store' })).json()).v; if (v === VER) return false;
+      let b = document.getElementById('mkVer'); if (!b){ b = document.createElement('button'); b.id = 'mkVer'; b.type = 'button'; b.textContent = 'Nová verzia – ťukni a obnov'; b.style.cssText = 'position:fixed;left:50%;transform:translateX(-50%);top:calc(8px + env(safe-area-inset-top));z-index:9998;background:#17683a;color:#fff;border:0;border-radius:24px;padding:12px 18px;font:600 15px Inter,system-ui,sans-serif;box-shadow:0 4px 14px #0005;cursor:pointer'; b.onclick = window.__mkReload; document.body.appendChild(b); } return true;
+    } catch { return false; }
+  }
+  window.__mkReload = async () => { try { await Promise.all(['./', 'index.html', 'app.js', 'tech.js', 'config.js', 'sw.js'].map(u => fetch(u, { cache: 'reload' }))); } catch {} location.reload(); };
+  function watchVersion(){ checkVersion(); document.addEventListener('visibilitychange', () => { if (!document.hidden) checkVersion(); }); setInterval(checkVersion, 15 * 60e3); }
+  function userMenu(me){
+    const h = document.querySelector('header .brand') || document.querySelector('header'); if (!h || document.getElementById('mkUser')) return;
+    const st = document.createElement('style'); st.textContent = '#mkUser{margin-left:auto;position:relative;flex:none}#mkUser summary{list-style:none;cursor:pointer;width:40px;height:40px;border-radius:50%;background:#333;color:#fff;display:flex;align-items:center;justify-content:center;font:700 16px Inter,system-ui,sans-serif}#mkUser summary::-webkit-details-marker{display:none}#mkUser div{position:absolute;right:0;top:46px;z-index:60;background:#fff;color:#141414;border-radius:12px;box-shadow:0 8px 28px #0006;padding:8px;min-width:230px;font:15px Inter,system-ui,sans-serif}#mkUser small{display:block;padding:8px 10px;color:#666;overflow-wrap:anywhere}#mkUser button{display:block;width:100%;text-align:left;border:0;background:none;font:600 15px Inter,system-ui,sans-serif;color:#141414;padding:12px 10px;border-radius:8px;cursor:pointer}#mkUser button:hover{background:#f1f1f3}header .brand{display:flex;align-items:center;width:100%}'; document.head.appendChild(st);
+    const d = document.createElement('details'); d.id = 'mkUser'; d.innerHTML = '<summary aria-label="Účet">' + (me.email || '?')[0].toUpperCase() + '</summary><div><small></small><button type="button" data-u="tech">Pozrieť ako technik (Tím 1)</button><button type="button" data-u="ref">Obnoviť aplikáciu</button><button type="button" data-u="out">Odhlásiť sa</button></div>';
+    d.querySelector('small').textContent = me.email || ''; h.appendChild(d);
+    d.addEventListener('click', async e => { const b = e.target.closest('[data-u]'); if (!b) return; if (b.dataset.u === 'ref') return window.__mkReload(); if (b.dataset.u === 'tech'){ location.href = './?technik=' + encodeURIComponent('Tím 1'); return; } try { await window.__mkLogout(); } catch (err) { d.querySelector('small').textContent = err.message; } });
   }
   // a következő napok naptára előre letöltődik, hogy terepen net nélkül is meglegyen
   async function prefetch(){
