@@ -133,7 +133,7 @@
     const bill = [b.company_name, b.billing_name, b.billing_address, [b.billing_zip, b.billing_city].filter(Boolean).join(' '), b.ico && 'IČO: ' + b.ico, b.dic && 'DIČ: ' + b.dic, b.ic_dph && 'IČ DPH: ' + b.ic_dph, b.email, b.phone].filter(Boolean).join('\n');
     return `<div class="x-c"><h3>Pracovný list <span class="x-pill ${j.status === 'done' ? 'x-ok' : 'x-w'}">${esc(ST[j.status] || j.status)}</span></h3>
       ${kv([['Druh práce', TYPE[j.job_type]], ['Interná poznámka', j.internal_note], ['Chýba / nedokončené', x.unfinished], ['Údaje na faktúru', bill], ...m, ['Iný materiál', x.material_other],
-        ...(j.job_type === 'montaz' && s.protocol ? [['Vákuová skúška', y(p.vacuum_test_done) + (p.vacuum_duration ? ', ' + p.vacuum_duration + ' min' : '')], ['Tlaková skúška', y(p.pressure_test_done)], ['Skúška chladenia a kúrenia', y(p.cooling_ok && p.heating_ok)]] : []),
+        ...(j.job_type === 'montaz' && s.protocol ? [['Vákuová skúška', y(p.vacuum_test_done) + (p.vacuum_test_done && p.vacuum_duration ? ', ' + p.vacuum_duration + ' min' : '')], ['Tlaková skúška', y(p.pressure_test_done)], ['Skúška chladenia a kúrenia', y(p.cooling_ok && p.heating_ok)]] : []),
         ['Vykonané práce', p.work_done], ['Zistenia', p.findings], ['Pripomienky zákazníka', p.customer_complaints], ['Podpísal', p.customer_signed_name]]) || '<p class="em">Zatiaľ nič vyplnené.</p>'}
       ${p.customer_signature ? `<img class="sigimg" style="margin-top:10px;height:90px" src="${esc(p.customer_signature)}" alt="Podpis zákazníka">` : ''}
       <div class="x-acts">${s.protocol ? `<button type="button" class="btn x-s x-k" data-a="pdf" data-j="${esc(j.id)}">Protokol (PDF)</button>` : ''}${s.sync && s.sync.folder_url && s.role === 'admin' ? `<a class="btn x-s" href="${esc(s.sync.folder_url)}" target="_blank" rel="noopener">Priečinok na Drive</a>` : ''}</div>
@@ -150,6 +150,7 @@
   const ck = (n, l, v) => `<label class="ck"><input type="checkbox" name="${n}" ${v ? 'checked' : ''}><span>${l}</span></label>`;
   const num = 'inputmode="decimal"';
   function warr(l) { return l.length ? l.map(w => `<div class="x-li"><b>${esc(w.label)}</b>${w.isNew ? ' <span class="x-pill">nová montáž</span>' : ''}<div class="mu">${w.installed ? 'Montáž ' + fd(w.installed) + ' · ' : ''}${w.ext ? `záruka ${w.years} ${w.years > 4 ? 'rokov' : 'roky'} do <b>${fd(w.ext)}</b> pri ročnom servise (základná do ${fd(w.base)})` : 'záruka nie je zapísaná'}${w.last_cleaning ? '<br>Posledné čistenie ' + fd(w.last_cleaning) : ''}${w.next_cleaning ? ' · ďalšie čistenie ' + fd(w.next_cleaning) : ''}${w.serials && w.serials.length ? '<br>Sériové č.: ' + w.serials.map(esc).join(', ') : ''}</div></div>`).join('') : '<p class="em">K zákazníkovi zatiaľ nie je zapísaná žiadna klimatizácia.</p>'; }
+  const vacMin = day => { const m = +String(day || '').slice(5, 7) || new Date().getMonth() + 1; return m >= 3 && m <= 9 ? '15' : '25'; }; // marec–september 15 min, október–február 25 min
   function photosHtml(d) {
     const req = d.required, types = PORD.filter(t => t !== 'vacuum_gauge' || req.includes(t) || d.photos.some(p => p.photo_type === t)).filter(t => req.includes(t) || t === 'other' || /^serial_/.test(t) || d.photos.some(p => p.photo_type === t) || (['before', 'after'].includes(t)));
     if (d.photos.some(p => p.photo_type === 'serial_plate')) types.push('serial_plate');
@@ -183,9 +184,9 @@
       <div class="x-c"><h3>Klimatizácie a záruka</h3>${warr(d.warranty)}${T === 'obhliadka' ? '' : `<label class="x-f"><span>Ďalšie čistenie</span><select class="x-i" name="x_next_cleaning_months">${[['', 'Bez zmeny'], ['6', 'o 6 mesiacov'], ['12', 'o 12 mesiacov'], ['24', 'o 24 mesiacov']].map(([k, v]) => `<option value="${k}" ${String(x.next_cleaning_months || '') === k ? 'selected' : ''}>${v}</option>`).join('')}</select></label>`}</div>
       <div class="x-c" id="phs">${photosHtml(d)}</div>
       <div class="x-c"><h3>${T === 'montaz' ? 'Protokol o montáži a odovzdaní' : T === 'cistenie' ? 'Protokol o čistení' : T === 'servis' ? 'Servisný protokol' : 'Záznam z obhliadky'}</h3>
-      ${T === 'montaz' ? `${matHtml(d)}<h4>Skúšky</h4>${ck('vacuum_test_done', 'Vákuová skúška vykonaná', p.vacuum_test_done)}${inp('vacuum_duration', 'Trvanie vákuovania (min)', p.vacuum_duration, num)}${ck('pressure_test_done', 'Tlaková skúška vykonaná', p.pressure_test_done)}
-        ${ck('cooling_ok', 'Chladenie a kúrenie vyskúšané', p.cooling_ok && p.heating_ok)}${inp('outlet_temp', 'Teplota vyfukovaného vzduchu (°C)', p.outlet_temp, num)}
-        <h4>Kontrola a odovzdanie</h4>${ck('condensate_check', 'Odtok kondenzátu vyskúšaný', p.condensate_check)}${ck('electrical_check', 'Elektrické zapojenie skontrolované', p.electrical_check)}${ck('customer_trained', 'Zákazník zaškolený (ovládač, wifi aplikácia, čistenie)', p.customer_trained)}${ck('cleanup_ok', 'Pracovisko upratané', p.cleanup_ok)}`
+      ${T === 'montaz' ? `${matHtml(d)}<h4>Skúšky</h4>${ck('vacuum_test_done', 'Vákuová skúška vykonaná', p.vacuum_test_done)}${inp('vacuum_duration', 'Trvanie vákuovania (min)', p.vacuum_duration || vacMin(d.job.job_date), num)}${ck('pressure_test_done', 'Tlaková skúška vykonaná', p.pressure_test_done)}
+        ${ck('cooling_ok', 'Chladenie a kúrenie vyskúšané', p.cooling_ok && p.heating_ok)}
+        <h4>Kontrola a odovzdanie</h4>${ck('condensate_check', 'Odtok kondenzátu vyskúšaný', p.condensate_check)}${ck('electrical_check', 'Elektrické zapojenie skontrolované', p.electrical_check)}${ck('customer_trained', 'Zákazník zaškolený (ovládač, wifi aplikácia, čistenie)', p.customer_trained)}${ck('cleanup_ok', 'Pracovisko dôkladne upratané', p.cleanup_ok)}`
       : T === 'cistenie' ? `<div class="g2">${inp('x_indoor_cleaned', 'Vyčistené vnútorné (ks)', x.indoor_cleaned, num)}${inp('x_outdoor_cleaned', 'Vyčistené vonkajšie (ks)', x.outdoor_cleaned, num)}</div>${ck('x_filters', 'Filtre, lamely a ventilátor vyčistené', x.filters)}${ck('x_disinfect', 'Antibakteriálne ošetrenie', x.disinfect)}${ck('condensate_check', 'Odvod kondenzátu prečistený a vyskúšaný', p.condensate_check)}${ck('cooling_ok', 'Chladenie a kúrenie vyskúšané', p.cooling_ok && p.heating_ok)}${area('findings', 'Čo sme zistili (porucha, opotrebenie, chybový kód)', p.findings)}`
       : T === 'servis' ? `${area('x_reported', 'Nahlásená porucha', x.reported)}${inp('x_error_code', 'Chybový kód', x.error_code)}${area('findings', 'Čo sme zistili', p.findings)}${area('work_done', 'Čo sme urobili', p.work_done)}${inp('x_parts', 'Použité diely', x.parts)}${ck('cooling_ok', 'Chladenie a kúrenie vyskúšané', p.cooling_ok && p.heating_ok)}${ck('x_fixed', 'Porucha odstránená', x.fixed)}${matHtml(d)}`
       : area('findings', 'Poznámky z obhliadky', p.findings)}</div>
@@ -209,7 +210,7 @@
     cv.addEventListener('pointermove', e => { if (!on) return; g.lineTo(...at(e)); g.stroke(); S.drawn = true; SH.dirty = true; e.preventDefault(); });
     ['pointerup', 'pointercancel'].forEach(n => cv.addEventListener(n, () => { on = false; }));
   }
-  const PF = ['vacuum_test_done', 'vacuum_test_value', 'vacuum_duration', 'pressure_test_done', 'nitrogen_value', 'cooling_ok', 'heating_ok', 'outlet_temp', 'condensate_check', 'electrical_check', 'customer_trained', 'cleanup_ok', 'customer_complaints', 'work_done', 'findings', 'customer_signed_name'];
+  const PF = ['vacuum_test_done', 'vacuum_test_value', 'vacuum_duration', 'pressure_test_done', 'nitrogen_value', 'cooling_ok', 'heating_ok', 'condensate_check', 'electrical_check', 'customer_trained', 'cleanup_ok', 'customer_complaints', 'work_done', 'findings', 'customer_signed_name'];
   const BF = ['billing_name', 'billing_address', 'billing_city', 'billing_zip', 'company_name', 'ico', 'dic', 'ic_dph', 'email', 'phone'];
   function collect(noSig) {
     const f = $('#sf'), g = n => { const e = f.elements[n]; return !e ? undefined : e.type === 'checkbox' ? e.checked : e.value.trim(); };
@@ -288,23 +289,30 @@
     <div class="x-c"><h3>Nahlásené</h3>${d.items.length ? d.items.map(s => !tech && s.id === STE ? stEdit(s) : `<div class="x-li"><div style="display:flex;gap:8px;justify-content:space-between"><b>${esc(s.item)}${s.qty ? ' · ' + esc(s.qty) : ''}</b><span class="x-pill ${s.status === 'done' ? 'x-ok' : s.status === 'ordered' ? 'x-w' : s.status === 'open' ? 'x-r' : ''}" style="flex:none;align-self:flex-start">${SR[s.status] || s.status}</span></div>${s.note ? `<p>${esc(s.note)}</p>` : ''}<p class="mu">${fd(s.created_at)} · ${esc(s.who || '')}</p>${!tech ? `<div class="x-acts" style="margin-top:4px">${s.status === 'open' ? `<button type="button" class="btn x-s" data-a="stst" data-id="${s.id}" data-s="ordered">Objednané</button>` : ''}${s.status === 'open' || s.status === 'ordered' ? `<button type="button" class="btn x-s" data-a="stst" data-id="${s.id}" data-s="done">Doručené</button>` : ''}<button type="button" class="btn x-s" data-a="sted" data-id="${s.id}">Upraviť</button></div>` : ''}${s.mine && s.status === 'open' && tech ? `<button type="button" class="btn x-s" style="margin-top:4px" data-a="stst" data-id="${s.id}" data-s="cancelled">Zrušiť</button>` : ''}</div>`).join('') : '<p class="em">Nič nechýba.</p>'}</div>`;
   async function scrStock() { STE = null; frame('Čo chýba v sklade', '', '<div class="x-ld">Načítavam…</div>'); const d = await api('stock', {}); stShow(d); }
   /* ---------- Nová udalosť v kalendári (technik) ---------- */
-  let newDay = null;
+  let newDay = null, newPh = [], newKey = '';
+  const newPhHtml = () => `<h3>Fotky</h3><div class="x-pt" style="border:0;padding:0">${newPh.length ? `<div class="th">${newPh.map((u, i) => `<span><img src="${u}" alt="Fotka ${i + 1}"><button type="button" data-a="nphdel" data-i="${i}" aria-label="Odstrániť fotku">✕</button></span>`).join('')}</div>` : ''}<div class="x-u"><label class="x-a">Odfotiť<input type="file" accept="image/*" capture="environment" data-nph hidden></label><label>Galéria<input type="file" accept="image/*" multiple data-nph hidden></label></div></div>`;
+  async function newPhAdd(t) {
+    if (!t.files.length) return; const files = [...t.files], box = $('#nph'), sv = $('[data-a=nsave]'); box.firstElementChild && box.querySelector('.x-pt').classList.add('busy'); sv.disabled = true; msg('Pripravujem fotky…', 'i');
+    let err = ''; for (const f of files) { if (newPh.length >= 10) { err = 'Naraz sa dá pridať najviac 10 fotiek.'; break; } try { newPh.push(await shrink(f, 1600)); } catch (e) { err = e.message; } }
+    if (!$('#nph')) return; $('#nph').innerHTML = newPhHtml(); sv.disabled = false; msg(err, err ? 'e' : '');
+  }
   async function scrNew() {
-    frame('Nová udalosť', '', '<div class="x-ld">Načítavam…</div>'); const d = await api('cals', {}), day = newDay || d.today;
+    newPh = []; newKey = Array.from(crypto.getRandomValues(new Uint8Array(16)), x => x.toString(16).padStart(2, '0')).join(''); frame('Nová udalosť', '', '<div class="x-ld">Načítavam…</div>'); const d = await api('cals', {}), day = newDay || d.today;
     const hist = d.cals.filter(c => !/^Starý/.test(c.name)).concat(d.cals.filter(c => /^Starý/.test(c.name)));
     frame('Nová udalosť', '', `<form id="nf" onsubmit="return false"><div class="x-c">${inp('n_title', 'Názov (čas, práca, meno, telefón, adresa)', '', 'placeholder="napr. čistenie, Ján Novák, 0905 123 456"')}
       ${inp('n_day', 'Dátum', day, 'type="date"')}<label class="ck"><input type="checkbox" name="n_all" data-a="nall"><span>Celý deň</span></label><div class="g2" id="ntime">${inp('n_from', 'Od', '08:00', 'type="time"')}${inp('n_to', 'Do', '09:00', 'type="time"')}</div>
       ${inp('n_loc', 'Adresa', '')}${area('n_desc', 'Popis', '')}
-      <label class="x-f"><span>Kalendár</span><select class="x-i" name="n_cal">${hist.map(c => `<option value="${esc(c.id)}">${esc(c.name)}</option>`).join('')}</select></label></div>
+      <label class="x-f"><span>Kalendár</span><select class="x-i" name="n_cal">${hist.map(c => `<option value="${esc(c.id)}">${esc(c.name)}</option>`).join('')}</select></label></div><div class="x-c" id="nph">${newPhHtml()}</div>
       <p class="mu">Pri udalosti bude zapísané, že si ju vytvoril ty.</p></form>`, { bar: '<div class="x-bar"><button type="button" class="btn x-p" data-a="nsave">Pridať do kalendára</button></div>' });
+    $('#nph').addEventListener('change', e => { if ('nph' in e.target.dataset) newPhAdd(e.target); });
     $('[name=n_all]').addEventListener('change', e => { $('#ntime').hidden = e.target.checked; });
     $('[name=n_from]').addEventListener('change', e => { const [h, m] = e.target.value.split(':').map(Number), to = $('[name=n_to]'); if (isFinite(h) && to.value <= e.target.value) to.value = String(Math.min(23, h + 1)).padStart(2, '0') + ':' + String(h >= 23 ? 59 : m).padStart(2, '0'); });
   }
   async function newSave(b) {
-    const f = $('#nf').elements, v = n => f[n].type === 'checkbox' ? f[n].checked : f[n].value.trim(); b.disabled = true; msg('Ukladám…', 'i');
-    try { const r = await api('event_new', { title: v('n_title'), day: v('n_day'), allDay: v('n_all'), from: v('n_from'), to: v('n_to'), location: v('n_loc'), description: v('n_desc'), cal: v('n_cal') });
-      onClose = () => { window.__calFresh && window.__calFresh(); }; if (r.queued) { msg('Bez internetu – odošle sa samo.', 'i'); setTimeout(() => back(), 1500); } else back();
-    } catch (e) { b.disabled = false; msg(e.message, 'e'); }
+    const f = $('#nf').elements, v = n => f[n].type === 'checkbox' ? f[n].checked : f[n].value.trim(); b.disabled = true; b.classList.add('sav'); b.innerHTML = '<span class="spin" aria-hidden="true"></span>Ukladám…'; msg(newPh.length ? 'Ukladám udalosť a fotky…' : 'Ukladám…', 'i');
+    try { const r = await api('event_new', { key: newKey, photos: newPh, title: v('n_title'), day: v('n_day'), allDay: v('n_all'), from: v('n_from'), to: v('n_to'), location: v('n_loc'), description: v('n_desc'), cal: v('n_cal') });
+      onClose = () => { window.__calFresh && window.__calFresh(); }; if (r.queued) { msg('Bez internetu – odošle sa samo.', 'i'); setTimeout(() => back(), 1500); } else if (r.photo_error) { newPh = []; $('#nph').remove(); b.remove(); msg(`Udalosť je uložená, ale ${r.photo_error} z fotiek sa nepodarilo nahrať. Pridaj ich v pracovnom liste.`, 'e'); } else back();
+    } catch (e) { b.disabled = false; b.classList.remove('sav'); b.textContent = 'Pridať do kalendára'; msg(e.message, 'e'); }
   }
   async function scrMe() { frame('Účet', '', `<div class="x-c"><p style="font-weight:700">${esc(me.name || '')}</p><p class="mu">${esc(me.email)}</p><p style="margin-top:10px">V kalendári vidíš svoj tím, najviac 10 dní dozadu. Ceny sú viditeľné pri práci zo včera, dneška a najbližších 2 dní.</p><div class="x-acts"><button type="button" class="btn" data-a="reload">Obnoviť aplikáciu</button>${asTeam ? '<a class="btn" href="./">Späť do kancelárie</a>' : ""}<button type="button" class="btn" data-a="logout">Odhlásiť sa</button></div></div>`); }
 
@@ -327,6 +335,7 @@
       if (a === 'snsave') { const v = $('input', b.closest('.sn')).value, r = await api('serial_fix', { photo_id: b.dataset.id, serial: v }); if (r.photos) { SH.d.photos = r.photos; SH.d.warranty = r.warranty; } $('#phs').innerHTML = photosHtml(SH.d); msg('Číslo uložené.'); return; }
       if (a === 'full') { const o = document.createElement('div'); o.className = 'full'; o.innerHTML = `<img src="${esc(b.src)}" alt="${esc(b.alt)}"><button type="button" aria-label="Zavrieť">✕</button>`; o.onclick = () => o.remove(); (root || document.body).appendChild(o); return; }
       if (a === 'pdf') return openPdf(b);
+      if (a === 'nphdel') { newPh.splice(+b.dataset.i, 1); $('#nph').innerHTML = newPhHtml(); return; }
       if (a === 'nsave') return newSave(b);
       if (a === 'stadd') { const f = $('#stf').elements; const d = await api('stock', { op: 'add', item: f.st_item.value, qty: f.st_qty.value, note: f.st_note.value }); if (d.items) stShow(d); msg(d.queued ? 'Bez internetu – odošle sa samo.' : 'Nahlásené, kancelária to vidí.'); return; }
       if (a === 'sted' || a === 'stx') { STE = a === 'sted' ? b.dataset.id : null; stShow(STD); if (STE) $('#ste').scrollIntoView({ block: 'nearest' }); return; }
