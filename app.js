@@ -236,10 +236,14 @@
   }
   /* ---------- Svetlý / tmavý vzhľad: predvolený je svetlý, dá sa prepnúť v menu účtu ---------- */
   const theme = () => { try { return localStorage.getItem('mkTheme') || 'light'; } catch { return 'light'; } };
-  const LT = '{color:color-mix(in srgb,var(--c) 45%,#000);background:color-mix(in srgb,var(--c) 26%,#fff);border-radius:3px;padding:0 2px;margin-bottom:1px}';
-  const THEME_CSS = `html[data-theme=light] .mc-d.today{background:#fff6c8!important}html[data-theme=dark] .mc-d.today{background:#3a3417!important}html[data-theme=light] .mc-d .e${LT}@media (prefers-color-scheme:light){html:not([data-theme]) .mc-d .e${LT}}`;
+  // úzke písmo ako v telefónnom kalendári: do políčka dňa sa zmestí viac znakov (súbory písma sú v repozitári, fungujú aj bez internetu)
+  const FF = (f, r) => `@font-face{font-family:"Roboto Condensed";font-weight:400;font-display:swap;src:url(${f}) format("woff2");unicode-range:${r}}`;
+  const LT = '{color:color-mix(in srgb,var(--c) 72%,#000);color:oklch(from var(--c) min(l,.62) max(c,.07) h)}';
+  const THEME_CSS = FF('rc-latin.woff2', 'U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD') + FF('rc-ext.woff2', 'U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF')
+    + `html .mc-d .e{font:400 13px/1.32 "Roboto Condensed",sans-serif-condensed,"Arial Narrow",sans-serif}html .mc-d .n{padding:0 1px}html .mc-d .more{all:unset;font:600 11px Inter,sans-serif;color:var(--mute);padding-left:2px}@media(max-width:899px){html .mc-d{padding:2px 0 4px 2px}}@media(min-width:900px){html .mc-d .e{font-size:14px}}`
+    + `html[data-theme=light] .mc-d.today{background:#fff6c8!important}html[data-theme=dark] .mc-d.today{background:#3a3417!important}html[data-theme=light] .mc-d .e${LT}@media (prefers-color-scheme:light){html:not([data-theme]) .mc-d .e${LT}}`;
   /* ---------- Nová verzia + odhlásenie ---------- */
-  const VER = '2026-12-24.29';
+  const VER = '2026-12-24.30';
   async function checkVersion(force){
     try { const v = (await (await fetch('version.json?' + Date.now(), { cache: 'no-store' })).json()).v; if (v === VER) return false;
       let b = document.getElementById('mkVer'); if (!b){ b = document.createElement('button'); b.id = 'mkVer'; b.type = 'button'; b.textContent = 'Nová verzia – ťukni a obnov'; b.style.cssText = 'position:fixed;left:50%;transform:translateX(-50%);top:calc(8px + env(safe-area-inset-top));z-index:9998;background:#17683a;color:#fff;border:0;border-radius:24px;padding:12px 18px;font:600 15px Inter,system-ui,sans-serif;box-shadow:0 4px 14px #0005;cursor:pointer'; b.onclick = window.__mkReload; document.body.appendChild(b); } return true;
