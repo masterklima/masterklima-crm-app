@@ -478,11 +478,13 @@
   let EC = null;
   const EK = ['title', 'day', 'day2', 'allDay', 'from', 'to', 'location', 'desc', 'cal'], edDiff = (a, b) => EK.some(k => String(a[k]) !== String(b[k]));
   const edVals = () => { const f = $('#ef2').elements; return { title: f.n_title.value.trim(), day: f.n_day.value, day2: f.n_day2.value, allDay: f.n_all.checked, from: f.n_from.value, to: f.n_to.value, location: f.n_loc.value.trim(), desc: f.n_desc.value.trim(), cal: f.n_cal.value }; };
+  const edKey = ev => ev.id + '|' + Date.parse(ev.start || 0);
   const scrEdit = (ev, card, fresh) => async () => {
     frame('Udalosť', '', '<div class="x-ld">Načítavam…</div>'); EC = null;
-    const d = await api('event_get', { cal: ev.calendarId, id: ev.id }), key = d.id; raw = Object.fromEntries(EK.map(k => [k, d[k]])); ['title', 'location', 'desc'].forEach(k => { d[k] = String(d[k] || '').replace(/\r/g, '').trim(); });
+    const d = await api('event_get', { cal: ev.calendarId, id: ev.id, start: ev.start }), ser = d.serial && !d.own, key = edKey(ev); raw = Object.fromEntries(EK.map(k => [k, d[k]])); ['title', 'location', 'desc'].forEach(k => { d[k] = String(d[k] || '').replace(/\r/g, '').trim(); });
     const o = Object.fromEntries(EK.map(k => [k, d[k]])), st = ED[key]; if (st && edDiff(st.o, o)) delete ED[key]; const v = ED[key] ? ED[key].v : o, ph = phones(plain(d.title) + '\n' + plain(d.desc));
     frame('Udalosť', '', `<form id="ef2" onsubmit="return false"><fieldset ${d.why ? 'disabled' : ''} style="border:0;padding:0;margin:0;min-width:0">${ev.job && ev.job.status === 'done' ? '<p style="margin-bottom:10px"><span class="x-pill x-ok">✓ Práca je dokončená</span></p>' : ''}${d.why ? `<p class="mu" style="margin-bottom:10px">${esc(d.why)}</p>` : ''}
+      ${ser ? `<div class="x-c"><label class="x-f" style="margin-top:0"><span>Opakovaná udalosť – čo chceš zmeniť?</span><select class="x-i" name="n_scope"><option value="one">Iba tento deň</option><option value="all">Celú sériu</option></select></label><p class="mu" id="nsc" style="margin-top:8px"></p></div>` : ''}
       <div class="x-c"><label class="x-f" style="margin-top:0"><span>Názov</span><textarea class="x-i" name="n_title" rows="2" style="min-height:0;font-weight:600">${esc(v.title)}</textarea></label>
       <div class="g2">${inp('n_day', 'Začiatok', v.day, 'type="date"')}${inp('n_day2', 'Koniec', v.day2, 'type="date"')}</div><div class="g2" id="ntime" ${v.allDay ? 'hidden' : ''}>${inp('n_from', 'Od', v.from, 'type="time"')}${inp('n_to', 'Do', v.to, 'type="time"')}</div>
       <label class="ck" style="border:0"><input type="checkbox" name="n_all" ${v.allDay ? 'checked' : ''}><span>Celý deň</span></label></div>
@@ -492,9 +494,10 @@
       <div class="x-c"><div class="ex" data-cal="${esc(d.cal)}" data-id="${esc(d.id)}"></div></div>${!d.why ? '<div class="x-acts"><button type="button" class="btn" style="color:#b3121a" data-a="eddel">Zmazať udalosť</button></div>' : ''}`, { bar: '<div class="x-bar" id="edbar" hidden><button type="button" class="btn x-p" data-a="edsave">Uložiť zmeny</button></div>' });
     const fm = $('#ef2'), f = fm.elements; EC = { d, o, raw, key, card, fresh, ev }; let p0 = v.day;
     const grow = t => { t.style.height = 'auto'; t.style.height = Math.min(t.scrollHeight + 2, 420) + 'px'; }; grow(f.n_title); grow(f.n_desc);
+    const scp = () => { if (!ser) return; const all = f.n_scope.value === 'all'; $('#nsc').textContent = all ? 'Zmení sa každý deň série, aj minulé. Dátum sa tu meniť nedá.' : 'Ostatné dni zostanú tak, ako sú. Kalendár sa dá zmeniť iba pri celej sérii.'; if (all) { f.n_day.value = o.day; f.n_day2.value = o.day2; f.n_all.checked = o.allDay; $('#ntime').hidden = o.allDay; p0 = o.day; } else f.n_cal.value = o.cal; f.n_day.disabled = f.n_day2.disabled = f.n_all.disabled = all; f.n_cal.disabled = !all; }; scp();
     const chk = () => { if (!EC || EC.key !== key || !$('#ef2')) return; const n = edVals(), ch = edDiff(n, o); if (ch) ED[key] = { v: n, o }; else delete ED[key]; $('#edbar').hidden = !ch; };
     fm.addEventListener('input', e => { if (e.target.tagName === 'TEXTAREA') grow(e.target); chk(); });
-    fm.addEventListener('change', e => { const t = e.target;
+    fm.addEventListener('change', e => { const t = e.target; if (t.name === 'n_scope') scp();
       if (t.name === 'n_day' && p0 && t.value) { const n = Math.round((new Date(t.value + 'T12:00:00') - new Date(p0 + 'T12:00:00')) / 864e5); f.n_day2.value = pIso(pAdd(new Date(f.n_day2.value + 'T12:00:00'), n)); p0 = t.value; } // koniec sa posunie so začiatkom
       if (t.name === 'n_day2' && t.value < f.n_day.value) t.value = f.n_day.value;
       if (t.name === 'n_all') { $('#ntime').hidden = t.checked; if (!t.checked && f.n_from.value === f.n_to.value) { f.n_from.value = '08:00'; f.n_to.value = '09:00'; } }
@@ -504,12 +507,12 @@
     evExtras(root.querySelector('.ex'));
   };
   async function edClick(a, b) {
-    const c = EC; if (!c) return;
+    const c = EC; if (!c) return; const sc = $('#ef2') && $('#ef2').elements.n_scope, at = { cal: c.d.cal, id: c.d.id, start: c.d.start, scope: sc ? sc.value : undefined };
     if (a === 'edsheet') return push(scrSheet(() => api('open', { cal: c.d.cal, id: c.d.id })));
     if (a === 'edcard') { onClose = () => c.card(c.d.code); return back(); }
-    if (a === 'eddel') { if (!await ask('Naozaj zmazať túto udalosť?', c.d.own ? 'Ešte nie je v Google kalendári, zmaže sa hneď.' : 'Zmaže sa aj z Google kalendára (tam zostane 30 dní v koši). Vyplnený pracovný list a fotky zostanú v CRM.', 'Zmazať')) return; b.disabled = true; try { await api('event_del', { cal: c.d.cal, id: c.d.id }); } catch (e) { b.disabled = false; return msg(e.message, 'e'); } delete ED[c.key]; for (const k in PC) delete PC[k]; onClose = c.fresh; toast('Udalosť je zmazaná'); return back(); }
+    if (a === 'eddel') { if (!await ask(!sc ? 'Naozaj zmazať túto udalosť?' : sc.value === 'all' ? 'Naozaj zmazať CELÚ sériu?' : 'Naozaj zmazať iba tento deň?', c.d.own ? 'Ešte nie je v Google kalendári, zmaže sa hneď.' : 'Zmaže sa aj z Google kalendára (tam zostane 30 dní v koši). Vyplnený pracovný list a fotky zostanú v CRM.', 'Zmazať')) return; b.disabled = true; try { await api('event_del', at); } catch (e) { b.disabled = false; return msg(e.message, 'e'); } delete ED[c.key]; for (const k in PC) delete PC[k]; onClose = c.fresh; toast('Udalosť je zmazaná'); return back(); }
     b.disabled = true; b.classList.add('sav'); b.innerHTML = '<span class="spin" aria-hidden="true"></span>Ukladám…';
-    try { const r = await api('event_save', { cal: c.d.cal, id: c.d.id, o: c.raw, v: Object.fromEntries(Object.entries(edVals()).map(([k, x]) => [k, String(x) === String(c.o[k]) ? c.raw[k] : x])) }); delete ED[c.key]; for (const k in PC) delete PC[k]; onClose = c.fresh; toast(r.queued ? 'Bez internetu – odošle sa samo.' : c.d.own ? 'Uložené' : 'Uložené, v Google kalendári bude do minúty'); back(); }
+    try { const r = await api('event_save', { ...at, o: c.raw, v: Object.fromEntries(Object.entries(edVals()).map(([k, x]) => [k, String(x) === String(c.o[k]) ? c.raw[k] : x])) }); delete ED[c.key]; for (const k in PC) delete PC[k]; onClose = c.fresh; toast(r.queued ? 'Bez internetu – odošle sa samo.' : c.d.own ? 'Uložené' : 'Uložené, v Google kalendári bude do minúty'); back(); }
     catch (e) { b.disabled = false; b.classList.remove('sav'); b.textContent = 'Uložiť zmeny'; msg(e.message, 'e'); }
   }
   async function scrMe() { frame('Účet', '', `<div class="x-c"><p style="font-weight:700">${esc(me.name || '')}</p><p class="mu">${esc(me.email)}</p><p style="margin-top:10px">V kalendári vidíš svoj tím, najviac 10 dní dozadu. Ceny sú viditeľné pri práci zo včera, dneška a najbližších 2 dní.</p><div class="x-acts"><button type="button" class="btn" data-a="reload">Obnoviť aplikáciu</button>${asTeam ? '<a class="btn" href="./">Späť do kancelárie</a>' : ""}<button type="button" class="btn" data-a="logout">Odhlásiť sa</button></div></div>`); }
@@ -627,7 +630,7 @@ const add = e => { e.stopPropagation(); const s = document.querySelector('.mc-d.
     startTech(who, team) { tech = true; asTeam = team || null; techNav(who); },
     openEvent(ev, close, fresh) { shCh = false; reset(() => { if (close) close(); if (shCh && fresh) fresh(); }); return push(scrSheet(() => api('open', { cal: ev.calendarId || ev.calendar_id || ev.cal, id: ev.id || ev.event_id }))); },
     /** Kancelária: úprava skutočnej udalosti. */
-    editEvent(ev, card, fresh) { const k = ev.id; shCh = false; reset(() => { if (shCh) fresh(); if (ED[k]) toast('Zmeny nie sú uložené, zostali rozpísané v udalosti.', 1); }); return push(scrEdit(ev, card, fresh)); },
+    editEvent(ev, card, fresh) { const k = edKey(ev); shCh = false; reset(() => { if (shCh) fresh(); if (ED[k]) toast('Zmeny nie sú uložené, zostali rozpísané v udalosti.', 1); }); return push(scrEdit(ev, card, fresh)); },
     /** Kancelária: nová udalosť rovno do Google kalendára. */
     newEvent(day, fresh) { newDay = day || null; newFresh = fresh; reset(); return push(scrNew); },
     openJob(id, close) { reset(close); return push(scrSheet(() => api('sheet', { job_id: id }))); },
