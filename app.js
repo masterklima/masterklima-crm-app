@@ -177,9 +177,9 @@
     try {
       const keys = await qKeys(), items = await qAll();
       for (let i = 0; i < items.length; i++){
-        if ((items[i].tries || 0) >= 5) continue;
+        if ((items[i].tries || 0) >= 5 && Date.now() - (items[i].last || 0) < 30 * 60e3) continue; // po 5 chybách už iba raz za pol hodiny, ale nikdy sa nevzdá
         try { const txt = await post(items[i].fn, items[i].body); if (/^\s*\{\s*"error"/.test(txt)){ // chyba servera: nezahadzujeme, skúsime znova (najviac 5×), potom zostane v telefóne označené
-            const it = Object.assign({}, items[i], { tries: (items[i].tries || 0) + 1, err: txt.slice(0, 300) }); console.warn('CRM fronta:', txt.slice(0, 300)); await qPut(keys[i], it); continue; }
+            const it = Object.assign({}, items[i], { tries: (items[i].tries || 0) + 1, last: Date.now(), err: txt.slice(0, 300) }); console.warn('CRM fronta:', txt.slice(0, 300)); await qPut(keys[i], it); continue; }
           await qDel(keys[i]); }
         catch { break; } // még mindig nincs net – később újra
       }
@@ -220,8 +220,9 @@
     if (isTech && !/name="crm-role"/.test(html)) html = html.replace('<head>', '<head><meta name="crm-role" content="technician">');
     if (!isTech) html = html.replace('<meta name="crm-role" content="technician">', '');
     window.__mkRunner = makeRunner;
+    const th = theme(); if (th !== 'auto') html = html.replace(/<html/i, '<html data-theme="' + th + '"');
     const gis = window.google && window.google.accounts;
-    const inject = `<script>${shimSrc}<\/script><link rel="manifest" href="manifest.webmanifest"><meta name="theme-color" content="#111111"><link rel="apple-touch-icon" href="icon-192.png"><script src="tech.js" defer><\/script>`;
+    const inject = `<script>${shimSrc}<\/script><link rel="manifest" href="manifest.webmanifest"><meta name="theme-color" content="#111111"><link rel="apple-touch-icon" href="icon-192.png"><script src="tech.js" defer><\/script><style>${THEME_CSS}</style>`;
     html = html.replace(/<head>/i, '<head>' + inject);
     document.open(); document.write(html); document.close();
     if (gis) window.google.accounts = gis;      // a belépés a felület alatt is megmarad
@@ -233,8 +234,12 @@
     userMenu(me, as); watchVersion();
     const oe = window.onerror; window.onerror = (m, ...a) => /ResizeObserver/.test(String(m)) ? true : oe ? oe(m, ...a) : false; // neškodné hlásenie prehliadača neukazujeme
   }
+  /* ---------- Svetlý / tmavý vzhľad: predvolený je svetlý, dá sa prepnúť v menu účtu ---------- */
+  const theme = () => { try { return localStorage.getItem('mkTheme') || 'light'; } catch { return 'light'; } };
+  const LT = '{color:color-mix(in srgb,var(--c) 45%,#000);background:color-mix(in srgb,var(--c) 26%,#fff);border-radius:3px;padding:0 2px;margin-bottom:1px}';
+  const THEME_CSS = `html[data-theme=light] .mc-d.today{background:#fff6c8!important}html[data-theme=dark] .mc-d.today{background:#3a3417!important}html[data-theme=light] .mc-d .e${LT}@media (prefers-color-scheme:light){html:not([data-theme]) .mc-d .e${LT}}`;
   /* ---------- Nová verzia + odhlásenie ---------- */
-  const VER = '2026-12-23.28';
+  const VER = '2026-12-24.29';
   async function checkVersion(force){
     try { const v = (await (await fetch('version.json?' + Date.now(), { cache: 'no-store' })).json()).v; if (v === VER) return false;
       let b = document.getElementById('mkVer'); if (!b){ b = document.createElement('button'); b.id = 'mkVer'; b.type = 'button'; b.textContent = 'Nová verzia – ťukni a obnov'; b.style.cssText = 'position:fixed;left:50%;transform:translateX(-50%);top:calc(8px + env(safe-area-inset-top));z-index:9998;background:#17683a;color:#fff;border:0;border-radius:24px;padding:12px 18px;font:600 15px Inter,system-ui,sans-serif;box-shadow:0 4px 14px #0005;cursor:pointer'; b.onclick = window.__mkReload; document.body.appendChild(b); } return true;
@@ -244,10 +249,10 @@
   function watchVersion(){ checkVersion(); document.addEventListener('visibilitychange', () => { if (!document.hidden) checkVersion(); }); setInterval(checkVersion, 15 * 60e3); }
   function userMenu(me, as){
     const h = document.querySelector('header .brand') || document.querySelector('header'); if (!h || document.getElementById('mkUser')) return;
-    const st = document.createElement('style'); st.textContent = '#mkUser{margin-left:auto;position:relative;flex:none}#mkUser summary{list-style:none;cursor:pointer;width:40px;height:40px;border-radius:50%;background:#333;color:#fff;display:flex;align-items:center;justify-content:center;font:700 16px Inter,system-ui,sans-serif}#mkUser summary::-webkit-details-marker{display:none}#mkUser div{position:absolute;right:0;top:46px;z-index:60;background:#fff;color:#141414;border-radius:12px;box-shadow:0 8px 28px #0006;padding:8px;min-width:230px;font:15px Inter,system-ui,sans-serif}#mkUser small{display:block;padding:8px 10px;color:#666;overflow-wrap:anywhere}#mkUser button{display:block;width:100%;text-align:left;border:0;background:none;font:600 15px Inter,system-ui,sans-serif;color:#141414;padding:12px 10px;border-radius:8px;cursor:pointer}#mkUser button:hover{background:#f1f1f3}header .brand{display:flex;align-items:center;width:100%}'; document.head.appendChild(st);
-    const d = document.createElement('details'); d.id = 'mkUser'; d.innerHTML = '<summary aria-label="Účet">' + (me.email || '?')[0].toUpperCase() + '</summary><div><small></small>' + (as ? '<button type="button" data-u="adm">Späť do kancelárie</button>' : me.role === 'admin' ? '<button type="button" data-u="tech">Pozrieť ako technik (Tím 1)</button>' : '') + '<button type="button" data-u="ref">Obnoviť aplikáciu</button><button type="button" data-u="out">Odhlásiť sa</button></div>';
+    const st = document.createElement('style'); st.textContent = '#mkUser{margin-left:auto;position:relative;flex:none}#mkUser summary{list-style:none;cursor:pointer;width:40px;height:40px;border-radius:50%;background:#333;color:#fff;display:flex;align-items:center;justify-content:center;font:700 16px Inter,system-ui,sans-serif}#mkUser summary::-webkit-details-marker{display:none}#mkUser div{position:absolute;right:0;top:46px;z-index:60;background:#fff;color:#141414;border-radius:12px;box-shadow:0 8px 28px #0006;padding:8px;min-width:230px;font:15px Inter,system-ui,sans-serif}#mkUser small{display:block;padding:8px 10px;color:#666;overflow-wrap:anywhere}#mkUser button{display:block;width:100%;text-align:left;border:0;background:none;font:600 15px Inter,system-ui,sans-serif;color:#141414;padding:12px 10px;border-radius:8px;cursor:pointer}#mkUser button:hover{background:#f1f1f3}#mkUser .th3{position:static;box-shadow:none;display:flex;gap:4px;padding:4px 2px 8px;min-width:0}#mkUser .th3 button{text-align:center;font-size:13px;padding:10px 6px;border:1px solid #d9d9dc}#mkUser .th3 button[aria-pressed=true]{background:#141414;color:#fff}header .brand{display:flex;align-items:center;width:100%}'; document.head.appendChild(st);
+    const d = document.createElement('details'); d.id = 'mkUser'; d.innerHTML = '<summary aria-label="Účet">' + (me.email || '?')[0].toUpperCase() + '</summary><div><small></small>' + (as ? '<button type="button" data-u="adm">Späť do kancelárie</button>' : me.role === 'admin' ? '<button type="button" data-u="tech">Pozrieť ako technik (Tím 1)</button>' : '') + '<div class="th3" role="group" aria-label="Vzhľad">' + [['light', 'Svetlý'], ['dark', 'Tmavý'], ['auto', 'Podľa telefónu']].map(([k, n]) => `<button type="button" data-th="${k}" aria-pressed="${theme() === k}">${n}</button>`).join('') + '</div><button type="button" data-u="ref">Obnoviť aplikáciu</button><button type="button" data-u="out">Odhlásiť sa</button></div>';
     d.querySelector('small').textContent = me.email || ''; h.appendChild(d);
-    d.addEventListener('click', async e => { const b = e.target.closest('[data-u]'); if (!b) return; if (b.dataset.u === 'ref') return window.__mkReload(); if (b.dataset.u === 'adm'){ location.href = './'; return; } if (b.dataset.u === 'tech'){ location.href = './?technik=' + encodeURIComponent('Tím 1'); return; } try { await window.__mkLogout(); } catch (err) { d.querySelector('small').textContent = err.message; } });
+    d.addEventListener('click', async e => { const q = e.target.closest('[data-th]'); if (q) { const v = q.dataset.th; try { localStorage.setItem('mkTheme', v); } catch {} if (v === 'auto') document.documentElement.removeAttribute('data-theme'); else document.documentElement.dataset.theme = v; d.querySelectorAll('[data-th]').forEach(x => x.setAttribute('aria-pressed', x === q)); return; } const b = e.target.closest('[data-u]'); if (!b) return; if (b.dataset.u === 'ref') return window.__mkReload(); if (b.dataset.u === 'adm'){ location.href = './'; return; } if (b.dataset.u === 'tech'){ location.href = './?technik=' + encodeURIComponent('Tím 1'); return; } try { await window.__mkLogout(); } catch (err) { d.querySelector('small').textContent = err.message; } });
   }
   // a következő napok naptára előre letöltődik, hogy terepen net nélkül is meglegyen
   async function prefetch(){
