@@ -149,7 +149,7 @@
     const m = (s.used || []).map(u => { const d = (s.materials || []).find(q => q.id === u.material_id) || {}; const pr = u.price_eur ?? d.price_eur; return [d.name || u.material_text || 'Materiál', `${u.quantity}${pr != null ? ` × ${pr} € = ${Math.round(u.quantity * pr * 100) / 100} €` : ''}`]; });
     const bill = [b.company_name, b.billing_name, b.billing_address, [b.billing_zip, b.billing_city].filter(Boolean).join(' '), b.ico && 'IČO: ' + b.ico, b.dic && 'DIČ: ' + b.dic, b.ic_dph && 'IČ DPH: ' + b.ic_dph, b.email, b.phone].filter(Boolean).join('\n');
     return `<div class="x-c"><h3>Pracovný list <span class="x-pill ${j.status === 'done' ? 'x-ok' : 'x-w'}">${esc(ST[j.status] || j.status)}</span></h3>
-      ${kv([['Druh práce', TYPE[j.job_type]], ['Interná poznámka', j.internal_note], ['Chýba / nedokončené', x.unfinished], ['Údaje na faktúru', bill], ['Klimatizácia', x.ac], ...m, ['Iný materiál', x.material_other],
+      ${kv([['Druh práce', TYPE[j.job_type]], ['Interná poznámka', j.internal_note], ['Chýba / nedokončené', x.unfinished], ['Fakturačné údaje', bill], ['Klimatizácia', x.ac], ...m, ['Iný materiál', x.material_other],
         ...(j.job_type === 'montaz' && s.protocol ? [['Vákuová skúška', y(p.vacuum_test_done) + (p.vacuum_test_done && p.vacuum_duration ? ', ' + p.vacuum_duration + ' min' : '')], ['Tlaková skúška', y(p.pressure_test_done)], ['Skúška chladenia a kúrenia', y(p.cooling_ok && p.heating_ok)], ['Odtok kondenzátu', y(p.condensate_check)], ['Elektrické zapojenie', y(p.electrical_check)], ['Zákazník zaškolený', y(p.customer_trained)], ['Pracovisko dôkladne upratané', y(p.cleanup_ok)]] : []),
         ...(j.job_type === 'cistenie' && s.protocol ? [...[['outdoor', 'Vonkajšia jednotka'], ['indoor', 'Vnútorná jednotka']].map(([k, l]) => [l + ' vyčistená', y(x[k + '_ok'] ?? !!+x[k + '_cleaned']) + (+x[k + '_cleaned'] ? ', ' + x[k + '_cleaned'] + ' ks' : '')]), ['Filtre vyčistené', y(x.filter_ok ?? x.filters)], ['Lamely vyčistené', y(x.louver_ok ?? x.filters)], ['Ventilátor vyčistený', y(x.fan_ok ?? x.filters)], ['Dezinfekcia klimatizácie', y(x.disinfect)], ['Odvod kondenzátu prečistený a vyskúšaný', y(p.condensate_check)], ['Funkčnosť prekontrolovaná', y(p.cooling_ok && p.heating_ok)]] : []),
         ...(j.job_type === 'servis' && s.protocol ? [['Nahlásená porucha', x.reported], ['Chybový kód', x.error_code], ['Použité diely', x.parts], ['Skúška chladenia a kúrenia', y(p.cooling_ok && p.heating_ok)], ['Porucha odstránená', y(x.fixed)]] : []),
@@ -283,12 +283,21 @@
       <div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:10px">${MS.l.map((k, i) => `<button type="button" class="btn x-s" style="background:#e9f5ed;border-color:#17683a" data-a="msx" data-i="${i}" aria-label="Odobrať ${k} kW">${k} kW ✕</button>`).join('') || '<span class="mu">Zatiaľ nič nevybrané.</span>'}</div>
       <label class="x-f"><span>Vonkajšia jednotka</span><select class="x-i" name="ac_o"><option value="">Výkon</option>${p.o.map(k => `<option value="${k}" ${k === MS.o ? 'selected' : ''}>${k} kW</option>`).join('')}</select></label>`;
   }
+  /* Výber zo zoznamu sa hneď zapíše do poľa. Pri multisplite sa jeho riadok pri ďalšom ťuknutí prepisuje, kým je multisplit zapnutý. */
+  function acPut() {
+    const f = $('#sf').elements, ta = f.x_ac, m = f.ac_m.value, ls = ta.value.split('\n').map(q => q.trim()).filter(Boolean); let row;
+    if (MS.on) {
+      row = m && MS.l.length && MS.o ? `${m} multisplit ${MS.l.join(' + ')} kW, vonkajšia jednotka ${MS.o} kW` : ''; const i = MS.row ? ls.lastIndexOf(MS.row) : -1;
+      if (!row && i < 0) return; if (i >= 0) { if (row) ls[i] = row; else ls.splice(i, 1); } else ls.push(row); MS.row = row;
+    } else { if (!m || !f.ac_k.value) return; row = `${m} ${f.ac_k.value} kW`; ls.push(row); f.ac_m.value = f.ac_k.value = ''; msDraw(); }
+    ta.value = ls.join('\n'); ta.style.height = 'auto'; ta.style.height = Math.max(84, ta.scrollHeight + 2) + 'px'; acMark(); SH.dirty = true; draft();
+  }
   function acHtml(d, x) {
     MS = { on: false, l: [], o: '' };
     const own = x.ac !== undefined && x.ac !== null, v = own ? x.ac : d.ac_guess || '', auto = !own && !!d.ac_guess;
     return `<div class="x-c" id="acb" style="${v.trim() ? '' : 'border:2px solid #d6141a'}"><h3>Klimatizácia * <span class="x-pill x-w" ${v.trim() ? 'hidden' : ''}>vyplň</span></h3>${auto ? '<p class="mu">Doplnené z kalendára. Text sa dá prepísať, ťukni do poľa.</p>' : ''}
       <label class="x-f"><span>Značka, typ a výkon (každá na nový riadok)</span><textarea class="x-i" name="x_ac" rows="2" placeholder="napr. Midea Xtreme Save 3,5 kW">${esc(v)}</textarea></label>
-      <div class="g2" style="margin-top:8px"><select class="x-i" name="ac_m" aria-label="Typ zo zoznamu"><option value="">Typ zo zoznamu</option>${ACM.map(o => `<option>${o}</option>`).join('')}</select><select class="x-i" name="ac_k" aria-label="Výkon"><option value="">Výkon</option>${ACK.map(o => `<option value="${o}">${o} kW</option>`).join('')}</select></div><button type="button" class="btn x-s" id="mst" aria-pressed="false" style="margin-top:8px" data-a="mst">Multisplit</button><div id="msb" hidden></div><div><button type="button" class="btn x-s" style="margin-top:8px" data-a="acadd">Pridať</button></div></div>`;
+      <div class="g2" style="margin-top:8px"><select class="x-i" name="ac_m" aria-label="Typ zo zoznamu"><option value="">Typ zo zoznamu</option>${ACM.map(o => `<option>${o}</option>`).join('')}</select><select class="x-i" name="ac_k" aria-label="Výkon"><option value="">Výkon</option>${ACK.map(o => `<option value="${o}">${o} kW</option>`).join('')}</select></div><button type="button" class="btn x-s" id="mst" aria-pressed="false" style="margin-top:8px" data-a="mst">Multisplit</button><div id="msb" hidden></div></div>`;
   }
   function acMark() { const c = $('#acb'); if (!c) return; const ls = $('[name=x_ac]', c).value.split('\n').map(q => q.trim()).filter(Boolean); $$('#sf [data-new]').forEach((b, i) => { if (ls[i]) b.textContent = ls[i]; }); /* nadpis pri záruke ide s prepísaným textom */ const e = !$('[name=x_ac]', c).value.trim(); c.style.border = e ? '2px solid #d6141a' : ''; $('.x-pill', c).hidden = !e; }
   function sheetHtml() {
@@ -302,7 +311,7 @@
         <div class="x-acts">${tel ? `<a class="btn x-s" href="tel:${esc(tel)}">Zavolať</a>` : ''}${d.event.location ? `<a class="btn x-s" href="${esc(mapUrl(d.event.location))}" target="_blank" rel="noopener">Navigovať</a>` : ''}<button type="button" class="btn x-s x-k" data-a="card">Karta zákazníka</button></div></div>
       ${c.tech_note ? `<div class="x-c" style="border-left:5px solid #d6141a"><h3>Poznámka pre technika</h3><p class="hid">${esc(c.tech_note)}</p></div>` : ''}
       <details class="x-c x-int"><summary><h3>Interná poznámka</h3>${j.internal_note ? '<span class="x-pill">vyplnené</span>' : ''}</summary><p class="mu">V protokole pre zákazníka nie je.</p>${area('internal_note', '<span style="position:absolute;clip-path:inset(50%)">Interná poznámka</span>', j.internal_note, 'napr. kľúč je u suseda, konzolu treba vymeniť')}</details>
-      <div class="x-c"><h3>Údaje na faktúru</h3>
+      <div class="x-c"><h3>Fakturačné údaje</h3>
         ${inp('billing_name', 'Meno a priezvisko', bv('billing_name') || c.name, 'autocomplete="off"')}${inp('billing_address', 'Ulica a číslo', bv('billing_address'), 'autocomplete="off"')}
         <div class="g2">${inp('billing_zip', 'PSČ', bv('billing_zip'), 'inputmode="numeric" autocomplete="off"')}${inp('billing_city', 'Mesto / obec', bv('billing_city'), 'autocomplete="off"')}</div>
         <div class="g2">${inp('phone', 'Telefón', bv('phone'), 'type="tel" autocomplete="off"')}${inp('email', 'E-mail', bv('email'), 'type="email" autocomplete="off"')}</div>
@@ -397,8 +406,9 @@
   function shrink(file, max) { return new Promise((res, rej) => { const im = new Image(), u = URL.createObjectURL(file); im.onload = () => { const k = Math.min(1, max / Math.max(im.width, im.height)), cv = document.createElement('canvas'); cv.width = Math.round(im.width * k); cv.height = Math.round(im.height * k); cv.getContext('2d').drawImage(im, 0, 0, cv.width, cv.height); URL.revokeObjectURL(u); res(cv.toDataURL('image/jpeg', 0.85)); }; im.onerror = () => rej(new Error('Fotku sa nepodarilo otvoriť.')); im.src = u; }); }
   async function onChange(e) {
     const t = e.target;
-    if (t.name === 'ac_m') { msDraw(); return; }
-    if (t.name === 'ac_o') { MS.o = t.value; return; }
+    if (t.name === 'ac_m') { msDraw(); acPut(); return; }
+    if (t.name === 'ac_k') { acPut(); return; }
+    if (t.name === 'ac_o') { MS.o = t.value; acPut(); return; }
     if (t.name === 'job_type') { SH.d.job.job_type = t.value; await saveSheet(false); return; }
     if (t.dataset.ckq) { if (nf(t.value) > 0) $(`[name=${t.dataset.ckq}]`).checked = true; draft(); return; }
     if (t.dataset.a === 'firm') { $('#firm').hidden = !t.checked; return; }
@@ -539,10 +549,9 @@
       if (a === 'shdel') { if (!await ask('Naozaj zmazať celý pracovný list?', 'Zmaže sa protokol, podpis, materiál, fotky aj všetky verzie. 10 dní sa dá obnoviť. Udalosť v kalendári zostane.', 'Zmazať')) return; const r = await api('sheet_del', { job_id: b.dataset.j }); shShow(b, r); msg('Pracovný list je zmazaný, 10 dní sa dá obnoviť.'); return; }
       if (a === 'shundo') { const r = await api('sheet_del', { job_id: b.dataset.j, undo: true }); shShow(b, r); msg('Pracovný list je obnovený.'); return; }
       if (a === 'vundo') { const d = await api('version_del', { id: b.dataset.id, undo: true }); versSet(b, d); msg(d.queued ? 'Bez internetu – odošle sa samo.' : 'Verzia je obnovená.'); return; }
-      if (a === 'mst') { MS.on = !MS.on; msDraw(); return; }
-      if (a === 'msi') { if (MS.l.length < 5) MS.l.push(b.dataset.k); msDraw(); return; }
-      if (a === 'msx') { MS.l.splice(+b.dataset.i, 1); msDraw(); return; }
-      if (a === 'acadd') { const f = $('#sf').elements, ta = f.x_ac, m = f.ac_m.value, k = MS.on ? (MS.l.length && MS.o ? `multisplit ${MS.l.join(' + ')} kW, vonkajšia jednotka ${MS.o}` : '') : f.ac_k.value; if (!m || !k) { msg(MS.on ? 'Vyber typ, vnútorné jednotky aj vonkajšiu jednotku.' : 'Vyber typ aj výkon.', 'e'); return; } ta.value = (ta.value.trim() ? ta.value.trim() + '\n' : '') + m + ' ' + k + ' kW'; ta.style.height = 'auto'; ta.style.height = Math.max(84, ta.scrollHeight + 2) + 'px'; f.ac_m.value = f.ac_k.value = ''; MS = { on: false, l: [], o: '' }; msDraw(); acMark(); SH.dirty = true; draft(); return; }
+      if (a === 'mst') { MS = { on: !MS.on, l: [], o: '', row: '' }; msDraw(); if (!MS.on) acPut(); return; }
+      if (a === 'msi') { if (MS.l.length < 5) MS.l.push(b.dataset.k); msDraw(); acPut(); return; }
+      if (a === 'msx') { MS.l.splice(+b.dataset.i, 1); msDraw(); acPut(); return; }
       if (a === 'ver') { const id = b.dataset.id; if (SH && SH.dirty) await saveSheet(false, true); if (!root || !stack.length) reset(); return push(scrVer(id)); }
       if (a === 'nphdel') { newPh.splice(+b.dataset.i, 1); $('#nph').innerHTML = newPhHtml(); return; }
       if (a === 'nsave') return newSave(b);
