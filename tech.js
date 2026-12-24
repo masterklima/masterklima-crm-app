@@ -157,7 +157,7 @@
       ${p.customer_signature ? `<img class="sigimg" style="margin-top:10px;height:90px" src="${esc(p.customer_signature)}" alt="Podpis zákazníka">` : ''}
       <div class="x-acts">${s.no ? (s.pdf ? `<button type="button" class="btn x-s x-k" data-a="verpdf" data-id="${esc(s.id)}">PDF tejto verzie</button>` : '') : s.protocol ? `<button type="button" class="btn x-s x-k" data-a="pdf" data-j="${esc(j.id)}">Protokol (PDF)</button>` : ''}${s.sync && s.sync.folder_url && s.role === 'admin' ? `<a class="btn x-s" href="${esc(s.sync.folder_url)}" target="_blank" rel="noopener">Priečinok na Drive</a>` : ''}</div>
       ${s.sync ? `<p class="mu" style="margin-top:8px">${s.sync.error ? 'Prenos do kalendára zlyhal: ' + esc(s.sync.error) : s.sync.pending ? 'Do kalendára a na Drive sa prenesie do niekoľkých minút.' : 'Prenesené do kalendára a na Drive.'}</p>` : ''}</div>
-      ${calPh(s)}${s.photos.length ? `<div class="x-c"><h3>Fotky (${s.photos.length})</h3><div class="th">${s.photos.map(f => `<span><img loading="lazy" src="${esc(f.url)}" data-a="full" alt="${esc(PHOTO[f.photo_type] || '')}" title="${esc(PHOTO[f.photo_type] || '')}">${s.role === 'admin' && !s.no ? `<button type="button" data-a="fdel" data-id="${esc(f.id)}" aria-label="Zmazať fotku">✕</button>` : ''}</span>`).join('')}</div></div>` : ''}${versHtml(s)}${delHtml(s)}`;
+      ${calPh(s)}${s.photos.length ? `<div class="x-c"><h3>Fotky (${s.photos.length})</h3><div class="th">${s.photos.map(f => `<span><img loading="lazy" src="${esc(f.url)}"${bigA(f, 1)} data-a="full" alt="${esc(PHOTO[f.photo_type] || '')}" title="${esc(PHOTO[f.photo_type] || '')}">${s.role === 'admin' && !s.no ? `<button type="button" data-a="fdel" data-id="${esc(f.id)}" aria-label="Zmazať fotku">✕</button>` : ''}</span>`).join('')}</div></div>` : ''}${versHtml(s)}${delHtml(s)}`;
   }
 
   /* ---------- Poznámky a fotky priamo pri udalosti v kalendári ---------- */
@@ -172,7 +172,7 @@
     let D = {};
     ta.addEventListener('input', () => { NOTES[key] = ta.value; grow(); info(D); });
     bt.addEventListener('click', async () => { bt.disabled = true; bt.textContent = 'Ukladám…'; try { const d = await api('event_note', { ...q, note: ta.value }); saved = ta.value; delete NOTES[key]; if (d.queued) { bar.hidden = false; bt.hidden = true; sm.textContent = 'Bez internetu – odošle sa samo.'; } else { D = d; info(d); } } catch (e) { sm.textContent = 'Neuložené: ' + e.message; } bt.disabled = false; bt.textContent = 'Uložiť poznámku'; });
-    const thumbs = () => { ph.innerHTML = D.photos.map(p => { const im = `<img loading="lazy" src="${esc(p.url)}" alt="Fotka k udalosti">`; return p.own && D.can_del ? `<b>${im}<button type="button" data-del="${esc(p.id)}" aria-label="Zmazať fotku">✕</button></b>` : im; }).join('') + (D.waiting ? `<small>Ďalšie fotky sa ešte načítavajú (${D.waiting}).</small>` : ''); };
+    const thumbs = () => { ph.innerHTML = D.photos.map(p => { const im = `<img loading="lazy" src="${esc(p.url)}"${bigA(p, p.own)} alt="Fotka k udalosti">`; return p.own && D.can_del ? `<b>${im}<button type="button" data-del="${esc(p.id)}" aria-label="Zmazať fotku">✕</button></b>` : im; }).join('') + (D.waiting ? `<small>Ďalšie fotky sa ešte načítavajú (${D.waiting}).</small>` : ''); };
     const st = el.querySelector('.mkn-a small');
     el.querySelectorAll('.mkn-a input').forEach(inp => inp.addEventListener('change', async () => {
       const fs = [...inp.files]; inp.value = ''; if (!fs.length) return; const all = el.querySelectorAll('.mkn-a input'); all.forEach(x => { x.disabled = true; }); let n = 0, wait = 0;
@@ -183,17 +183,24 @@
     try {
       D = await api('event_extra', q); saved = D.note || ''; if (document.activeElement !== ta || !ta.value) ta.value = NOTES[key] ?? saved; grow(); info(D);
       thumbs();
-      ph.onclick = async e => { const x = e.target.closest('[data-del]'); if (x) { if (!await ask('Naozaj zmazať túto fotku?', 'Zmaže sa z CRM, a ak už bola prenesená, aj z kalendára.', 'Zmazať')) return; x.disabled = true; try { await api('photo_del', { id: x.dataset.del }); x.parentNode.remove(); } catch (er) { x.disabled = false; bar.hidden = false; bt.hidden = true; sm.textContent = er.message; } return; } if (e.target.tagName === 'IMG') lightbox([...ph.querySelectorAll('img')].map(i => i.src), [...ph.querySelectorAll('img')].indexOf(e.target)); };
+      ph.onclick = async e => { const x = e.target.closest('[data-del]'); if (x) { if (!await ask('Naozaj zmazať túto fotku?', 'Zmaže sa z CRM, a ak už bola prenesená, aj z kalendára.', 'Zmazať')) return; x.disabled = true; try { await api('photo_del', { id: x.dataset.del }); x.parentNode.remove(); } catch (er) { x.disabled = false; bar.hidden = false; bt.hidden = true; sm.textContent = er.message; } return; } if (e.target.tagName === 'IMG') lightbox([...ph.querySelectorAll('img')], [...ph.querySelectorAll('img')].indexOf(e.target)); };
     } catch (e) { bar.hidden = false; bt.hidden = true; sm.textContent = e.message; }
   }
+  /** Staršia fotka má v CRM iba malý náhľad; veľká sa vyžiada z Drive. */
+  const BIG = {};
+  async function bigPhoto(im) {
+    const k = im.dataset.big; if (!k) return; const n = document.createElement('small'); n.style.cssText = 'position:absolute;left:0;right:0;bottom:calc(18px + env(safe-area-inset-bottom));text-align:center;color:#fff;font:600 14px Inter,system-ui,sans-serif;pointer-events:none'; n.textContent = 'Načítavam veľkú fotku…'; im.parentNode.appendChild(n);
+    try { if (!BIG[k]) { const d = await api('photo_ticket', k[0] === 'p' ? { id: k.slice(2) } : { file: k.slice(2) }), r = JSON.parse(await window.__mkRun('crmTicketPhoto', [d.ticket])); if (!r.img) throw new Error(r.error || 'prázdna odpoveď'); BIG[k] = r.img; } im.src = BIG[k]; n.remove(); } catch (e) { n.textContent = 'Veľká fotka sa nenačítala, toto je náhľad.'; }
+  }
+  const bigA = (p, own) => p.small ? ` data-big="${own ? 'p' : 'e'}:${esc(p.id)}"` : '';
   function lightbox(l, i) {
-    const o = document.createElement('div'); o.className = 'mkn-lb'; const show = () => { o.innerHTML = `<img src="${esc(l[i])}" alt=""><button type="button" data-x aria-label="Zavrieť">✕</button>${l.length > 1 ? `<button type="button" data-n="-1" aria-label="Predchádzajúca">‹</button><button type="button" data-n="1" aria-label="Ďalšia">›</button><span>${i + 1} / ${l.length}</span>` : ''}`; };
+    const o = document.createElement('div'); o.className = 'mkn-lb'; const show = () => { o.innerHTML = `<img src="${esc(l[i].src)}" ${l[i].dataset.big ? `data-big="${esc(l[i].dataset.big)}"` : ''} alt=""><button type="button" data-x aria-label="Zavrieť">✕</button>${l.length > 1 ? `<button type="button" data-n="-1" aria-label="Predchádzajúca">‹</button><button type="button" data-n="1" aria-label="Ďalšia">›</button><span>${i + 1} / ${l.length}</span>` : ''}`; bigPhoto(o.querySelector('img')); };
     o.addEventListener('click', e => { e.stopPropagation(); const n = e.target.closest('[data-n]'); if (n) { i = (i + +n.dataset.n + l.length) % l.length; show(); } else o.remove(); }); show(); document.body.appendChild(o);
   }
   // panel udalosti kreslí modul CRM; keď sa v ňom objaví miesto .ex, doplníme poznámky a fotky
   addEventListener('DOMContentLoaded', () => new MutationObserver(() => document.querySelectorAll('.ex[data-id]:not([data-on])').forEach(evExtras)).observe(document.documentElement, { childList: true, subtree: true }));
   if (document.readyState !== 'loading') new MutationObserver(() => document.querySelectorAll('.ex[data-id]:not([data-on])').forEach(evExtras)).observe(document.documentElement, { childList: true, subtree: true });
-  const calPh = s => (s.cal_photos || []).length ? `<div class="x-c"><h3>Fotky z kalendára (${s.cal_photos.length})</h3><div class="th">${s.cal_photos.map(f => `<span><img loading="lazy" src="${esc(f.url)}" data-a="full" alt="${esc(f.title || 'Fotka z kalendára')}"></span>`).join('')}</div></div>` : '';
+  const calPh = s => (s.cal_photos || []).length ? `<div class="x-c"><h3>Fotky z kalendára (${s.cal_photos.length})</h3><div class="th">${s.cal_photos.map(f => `<span><img loading="lazy" src="${esc(f.url)}"${bigA(f)} data-a="full" alt="${esc(f.title || 'Fotka z kalendára')}"></span>`).join('')}</div></div>` : '';
 
   /* ---------- Pracovný list ---------- */
   let SH = null; // { d, dirty, sig }
@@ -254,7 +261,7 @@
     if (d.photos.some(p => p.photo_type === 'serial_plate')) types.push('serial_plate');
     const miss = req.filter(t => !d.photos.some(p => p.photo_type === t));
     return `<h3>Fotky ${miss.length ? `<span class="x-pill x-w">chýba ${miss.length}</span>` : '<span class="x-pill x-ok">povinné sú hotové</span>'}</h3><div class="ph">${types.map(t => { const l = d.photos.filter(p => p.photo_type === t), m = req.includes(t);
-      return `<div class="x-pt ${m && !l.length ? 'miss' : ''}" data-pt="${t}"><b>${PHOTO[t]}${m ? ' *' : ''}</b>${l.length ? `<div class="th">${l.map(p => `<span><img src="${esc(p.url)}" data-a="full" alt="${esc(PHOTO[t])}">${d.photo_del === false ? '' : `<button type="button" data-a="phdel" data-id="${esc(p.id)}" aria-label="Zmazať fotku">✕</button>`}</span>`).join('')}</div>` : ''}
+      return `<div class="x-pt ${m && !l.length ? 'miss' : ''}" data-pt="${t}"><b>${PHOTO[t]}${m ? ' *' : ''}</b>${l.length ? `<div class="th">${l.map(p => `<span><img src="${esc(p.url)}"${bigA(p, 1)} data-a="full" alt="${esc(PHOTO[t])}">${d.photo_del === false ? '' : `<button type="button" data-a="phdel" data-id="${esc(p.id)}" aria-label="Zmazať fotku">✕</button>`}</span>`).join('')}</div>` : ''}
         ${/^serial/.test(t) ? l.map(p => `<div class="sn">${p.ocr_serial ? 'Sériové č.: <b>' + esc(p.ocr_serial) + '</b>' : p.ocr_at ? 'Číslo sa nepodarilo prečítať.' : 'Číslo sa načíta automaticky.'}<br><button type="button" data-a="snfix" data-id="${esc(p.id)}" data-v="${esc(p.ocr_serial || '')}">${p.ocr_serial ? 'Opraviť' : 'Zapísať ručne'}</button></div>`).join('') : ''}
         <div class="x-u"><label class="x-a">Odfotiť<input type="file" accept="image/*" capture="environment" data-t="${t}" hidden></label><label>Galéria<input type="file" accept="image/*" multiple data-t="${t}" hidden></label></div></div>`; }).join('')}</div>`;
   }
@@ -464,7 +471,7 @@
       if (a === 'phdel') { if (b.dataset.sure !== '1') { b.dataset.sure = '1'; b.style.background = '#d6141a'; msg('Ťukni na ✕ ešte raz a fotka sa zmaže.', 'i'); return; } await api('photo_del', { id: b.dataset.id }); SH.d.photos = SH.d.photos.filter(p => p.id !== b.dataset.id); $('#phs').innerHTML = photosHtml(SH.d); msg('Fotka zmazaná.'); return; }
       if (a === 'snfix') { const w = b.closest('.sn'); w.innerHTML = `<input class="x-i" value="${esc(b.dataset.v)}" aria-label="Sériové číslo" style="padding:8px"><button type="button" data-a="snsave" data-id="${esc(b.dataset.id)}">Uložiť číslo</button>`; $('input', w).focus(); return; }
       if (a === 'snsave') { const v = $('input', b.closest('.sn')).value, r = await api('serial_fix', { photo_id: b.dataset.id, serial: v }); if (r.photos) { SH.d.photos = r.photos; SH.d.warranty = r.warranty; } $('#phs').innerHTML = photosHtml(SH.d); msg('Číslo uložené.'); return; }
-      if (a === 'full') { const o = document.createElement('div'); o.className = 'full'; o.innerHTML = `<img src="${esc(b.src)}" alt="${esc(b.alt)}"><button type="button" aria-label="Zavrieť">✕</button>`; o.onclick = () => o.remove(); (root || document.body).appendChild(o); return; }
+      if (a === 'full') { const o = document.createElement('div'); o.className = 'full'; o.innerHTML = `<img src="${esc(b.src)}" alt="${esc(b.alt)}"><button type="button" aria-label="Zavrieť">✕</button>`; o.onclick = () => o.remove(); (root || document.body).appendChild(o); if (b.dataset.big) { const q = o.querySelector('img'); q.dataset.big = b.dataset.big; bigPhoto(q); } return; }
       if (a === 'pdf') return openPdf(b);
       if (a === 'verpdf') return openPdf(b, 'version', { id: b.dataset.id, pdf: true });
       if (a === 'cfl') { const v = b.dataset.u, r = await api('conflict', { job_id: SH.d.job.id, key: b.dataset.k, use: v, dev: DEV }); if (SH && r.job) { rerender(r); msg(r.conflicts.length ? 'Uložené, vyber ešte ďalšie.' : 'Hodnota je uložená.'); } return; }
