@@ -271,11 +271,24 @@
   }
   /* Typ klimatizácie: z kalendára iba ak je jednoznačný, inak prázdne povinné pole */
   const ACM = ['Midea Xtreme Save', 'Midea Xtreme Save Black', 'Midea Xtreme Save Pro', 'Midea Breezeless E', 'Midea Breezeless+', 'Midea Solunar', 'Midea Solstice', 'Midea All Easy Pro', 'Samsung WindFree Comfort S2', 'Samsung WindFree Avant S2', 'Samsung WindFree Elite S2', 'Samsung WindFree Premiere', 'Samsung WindFree Premiere+', 'Samsung Cebu', 'Daikin Sensira', 'Daikin Perfera', 'Daikin Comfora', 'Daikin Stylish', 'AUX Q Smart Eco', 'AUX Q Smart Plus', 'AUX Freedom'], ACK = ['2,0', '2,5', '3,5', '4,2', '5,0', '5,2', '5,3', '6,0', '6,5', '7,0', '7,1'];
+  /* Multisplit: výkony podľa značky (Midea a Samsung z cenníkov 2026, Daikin rad MXM); i = vnútorné, o = vonkajšie jednotky */
+  const MSP = { Midea: { i: ['2,6', '3,5', '5,3', '7,1'], o: ['4,1', '5,3', '6,3', '7,9', '8,1', '10,8', '12,3'] }, Samsung: { i: ['2,0', '2,5', '3,5', '5,0', '6,5'], o: ['4,0', '5,0', '5,2', '6,8', '8,0', '10,0'] }, Daikin: { i: ['2,0', '2,5', '3,5', '4,2', '5,0', '6,0', '7,1'], o: ['4,0', '5,0', '5,2', '6,8', '8,0', '9,0'] } };
+  const MS0 = { i: ACK, o: [...new Set(Object.values(MSP).flatMap(q => q.o))].sort((a, b) => parseFloat(a.replace(',', '.')) - parseFloat(b.replace(',', '.'))) };
+  let MS = { on: false, l: [], o: '' };
+  function msDraw() {
+    const f = $('#sf'); if (!f || !$('#msb')) return; const m = f.elements.ac_m.value, p = MSP[m.split(' ')[0]] || MS0; MS.l = MS.l.filter(k => p.i.includes(k)); if (!p.o.includes(MS.o)) MS.o = '';
+    f.elements.ac_k.hidden = MS.on; f.elements.ac_m.style.gridColumn = MS.on ? '1/-1' : ''; const t = $('#mst'); t.setAttribute('aria-pressed', MS.on); t.style.cssText = `margin-top:8px;${MS.on ? 'background:#141414;color:#fff' : ''}`; t.textContent = (MS.on ? '✓ ' : '') + 'Multisplit';
+    const b = $('#msb'); b.hidden = !MS.on; if (!MS.on) return;
+    b.innerHTML = `<p class="mu" style="margin-top:12px">Vnútorné jednotky – ťukni na výkon za každú miestnosť</p><div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:6px">${p.i.map(k => `<button type="button" class="btn x-s" data-a="msi" data-k="${k}">+ ${k} kW</button>`).join('')}</div>
+      <div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:10px">${MS.l.map((k, i) => `<button type="button" class="btn x-s" style="background:#e9f5ed;border-color:#17683a" data-a="msx" data-i="${i}" aria-label="Odobrať ${k} kW">${k} kW ✕</button>`).join('') || '<span class="mu">Zatiaľ nič nevybrané.</span>'}</div>
+      <label class="x-f"><span>Vonkajšia jednotka</span><select class="x-i" name="ac_o"><option value="">Výkon</option>${p.o.map(k => `<option value="${k}" ${k === MS.o ? 'selected' : ''}>${k} kW</option>`).join('')}</select></label>`;
+  }
   function acHtml(d, x) {
+    MS = { on: false, l: [], o: '' };
     const own = x.ac !== undefined && x.ac !== null, v = own ? x.ac : d.ac_guess || '', auto = !own && !!d.ac_guess;
     return `<div class="x-c" id="acb" style="${v.trim() ? '' : 'border:2px solid #d6141a'}"><h3>Klimatizácia * <span class="x-pill x-w" ${v.trim() ? 'hidden' : ''}>vyplň</span></h3>${auto ? '<p class="mu">Doplnené z kalendára. Text sa dá prepísať, ťukni do poľa.</p>' : ''}
       <label class="x-f"><span>Značka, typ a výkon (každá na nový riadok)</span><textarea class="x-i" name="x_ac" rows="2" placeholder="napr. Midea Xtreme Save 3,5 kW">${esc(v)}</textarea></label>
-      <div class="g2" style="margin-top:8px"><select class="x-i" name="ac_m" aria-label="Typ zo zoznamu"><option value="">Typ zo zoznamu</option>${ACM.map(o => `<option>${o}</option>`).join('')}</select><select class="x-i" name="ac_k" aria-label="Výkon"><option value="">Výkon</option>${ACK.map(o => `<option value="${o}">${o} kW</option>`).join('')}</select></div><button type="button" class="btn x-s" style="margin-top:8px" data-a="acadd">Pridať</button></div>`;
+      <div class="g2" style="margin-top:8px"><select class="x-i" name="ac_m" aria-label="Typ zo zoznamu"><option value="">Typ zo zoznamu</option>${ACM.map(o => `<option>${o}</option>`).join('')}</select><select class="x-i" name="ac_k" aria-label="Výkon"><option value="">Výkon</option>${ACK.map(o => `<option value="${o}">${o} kW</option>`).join('')}</select></div><button type="button" class="btn x-s" id="mst" aria-pressed="false" style="margin-top:8px" data-a="mst">Multisplit</button><div id="msb" hidden></div><div><button type="button" class="btn x-s" style="margin-top:8px" data-a="acadd">Pridať</button></div></div>`;
   }
   function acMark() { const c = $('#acb'); if (!c) return; const ls = $('[name=x_ac]', c).value.split('\n').map(q => q.trim()).filter(Boolean); $$('#sf [data-new]').forEach((b, i) => { if (ls[i]) b.textContent = ls[i]; }); /* nadpis pri záruke ide s prepísaným textom */ const e = !$('[name=x_ac]', c).value.trim(); c.style.border = e ? '2px solid #d6141a' : ''; $('.x-pill', c).hidden = !e; }
   function sheetHtml() {
@@ -384,6 +397,8 @@
   function shrink(file, max) { return new Promise((res, rej) => { const im = new Image(), u = URL.createObjectURL(file); im.onload = () => { const k = Math.min(1, max / Math.max(im.width, im.height)), cv = document.createElement('canvas'); cv.width = Math.round(im.width * k); cv.height = Math.round(im.height * k); cv.getContext('2d').drawImage(im, 0, 0, cv.width, cv.height); URL.revokeObjectURL(u); res(cv.toDataURL('image/jpeg', 0.85)); }; im.onerror = () => rej(new Error('Fotku sa nepodarilo otvoriť.')); im.src = u; }); }
   async function onChange(e) {
     const t = e.target;
+    if (t.name === 'ac_m') { msDraw(); return; }
+    if (t.name === 'ac_o') { MS.o = t.value; return; }
     if (t.name === 'job_type') { SH.d.job.job_type = t.value; await saveSheet(false); return; }
     if (t.dataset.ckq) { if (nf(t.value) > 0) $(`[name=${t.dataset.ckq}]`).checked = true; draft(); return; }
     if (t.dataset.a === 'firm') { $('#firm').hidden = !t.checked; return; }
@@ -524,7 +539,10 @@
       if (a === 'shdel') { if (!await ask('Naozaj zmazať celý pracovný list?', 'Zmaže sa protokol, podpis, materiál, fotky aj všetky verzie. 10 dní sa dá obnoviť. Udalosť v kalendári zostane.', 'Zmazať')) return; const r = await api('sheet_del', { job_id: b.dataset.j }); shShow(b, r); msg('Pracovný list je zmazaný, 10 dní sa dá obnoviť.'); return; }
       if (a === 'shundo') { const r = await api('sheet_del', { job_id: b.dataset.j, undo: true }); shShow(b, r); msg('Pracovný list je obnovený.'); return; }
       if (a === 'vundo') { const d = await api('version_del', { id: b.dataset.id, undo: true }); versSet(b, d); msg(d.queued ? 'Bez internetu – odošle sa samo.' : 'Verzia je obnovená.'); return; }
-      if (a === 'acadd') { const f = $('#sf').elements, ta = f.x_ac, m = f.ac_m.value, k = f.ac_k.value; if (!m || !k) { msg('Vyber typ aj výkon.', 'e'); return; } ta.value = (ta.value.trim() ? ta.value.trim() + '\n' : '') + m + ' ' + k + ' kW'; f.ac_m.value = f.ac_k.value = ''; acMark(); SH.dirty = true; draft(); return; }
+      if (a === 'mst') { MS.on = !MS.on; msDraw(); return; }
+      if (a === 'msi') { if (MS.l.length < 5) MS.l.push(b.dataset.k); msDraw(); return; }
+      if (a === 'msx') { MS.l.splice(+b.dataset.i, 1); msDraw(); return; }
+      if (a === 'acadd') { const f = $('#sf').elements, ta = f.x_ac, m = f.ac_m.value, k = MS.on ? (MS.l.length && MS.o ? `multisplit ${MS.l.join(' + ')} kW, vonkajšia jednotka ${MS.o}` : '') : f.ac_k.value; if (!m || !k) { msg(MS.on ? 'Vyber typ, vnútorné jednotky aj vonkajšiu jednotku.' : 'Vyber typ aj výkon.', 'e'); return; } ta.value = (ta.value.trim() ? ta.value.trim() + '\n' : '') + m + ' ' + k + ' kW'; ta.style.height = 'auto'; ta.style.height = Math.max(84, ta.scrollHeight + 2) + 'px'; f.ac_m.value = f.ac_k.value = ''; MS = { on: false, l: [], o: '' }; msDraw(); acMark(); SH.dirty = true; draft(); return; }
       if (a === 'ver') { const id = b.dataset.id; if (SH && SH.dirty) await saveSheet(false, true); if (!root || !stack.length) reset(); return push(scrVer(id)); }
       if (a === 'nphdel') { newPh.splice(+b.dataset.i, 1); $('#nph').innerHTML = newPhHtml(); return; }
       if (a === 'nsave') return newSave(b);
