@@ -428,22 +428,26 @@
     let err = ''; for (const f of files) { if (newPh.length >= 10) { err = 'Naraz sa dá pridať najviac 10 fotiek.'; break; } try { newPh.push(await shrink(f, 1600)); } catch (e) { err = e.message; } }
     if (!$('#nph')) return; $('#nph').innerHTML = newPhHtml(); sv.disabled = false; msg(err, err ? 'e' : '');
   }
+  let newFresh = null;
   async function scrNew() {
     newPh = []; newKey = Array.from(crypto.getRandomValues(new Uint8Array(16)), x => x.toString(16).padStart(2, '0')).join(''); frame('Nová udalosť', '', '<div class="x-ld">Načítavam…</div>'); const d = await api('cals', {}), day = newDay || d.today;
     const hist = d.cals.filter(c => !/^Starý/.test(c.name)).concat(d.cals.filter(c => /^Starý/.test(c.name)));
     frame('Nová udalosť', '', `<form id="nf" onsubmit="return false"><div class="x-c">${inp('n_title', 'Názov (čas, práca, meno, telefón, adresa)', '', 'placeholder="napr. čistenie, Ján Novák, 0905 123 456"')}
-      ${inp('n_day', 'Dátum', day, 'type="date"')}<label class="ck"><input type="checkbox" name="n_all" data-a="nall"><span>Celý deň</span></label><div class="g2" id="ntime">${inp('n_from', 'Od', '08:00', 'type="time"')}${inp('n_to', 'Do', '09:00', 'type="time"')}</div>
+      <div class="g2">${inp('n_day', 'Začiatok', day, 'type="date"')}${inp('n_day2', 'Koniec', day, 'type="date"')}</div><label class="ck"><input type="checkbox" name="n_all" data-a="nall"><span>Celý deň</span></label><div class="g2" id="ntime">${inp('n_from', 'Od', '08:00', 'type="time"')}${inp('n_to', 'Do', '09:00', 'type="time"')}</div>
       ${inp('n_loc', 'Adresa', '')}${area('n_desc', 'Popis', '')}
       <label class="x-f"><span>Kalendár</span><select class="x-i" name="n_cal">${hist.map(c => `<option value="${esc(c.id)}">${esc(c.name)}</option>`).join('')}</select></label></div><div class="x-c" id="nph">${newPhHtml()}</div>
-      <p class="mu">Pri udalosti bude zapísané, že si ju vytvoril ty.</p></form>`, { bar: '<div class="x-bar"><button type="button" class="btn x-p" data-a="nsave">Pridať do kalendára</button></div>' });
+      <p class="mu">${tech ? 'Pri udalosti bude zapísané, že si ju vytvoril ty.' : 'Zapíše sa do Google kalendára, technici tímu ju uvidia.'}</p></form>`, { bar: '<div class="x-bar"><button type="button" class="btn x-p" data-a="nsave">Pridať do kalendára</button></div>' });
     $('#nph').addEventListener('change', e => { if ('nph' in e.target.dataset) newPhAdd(e.target); });
     $('[name=n_all]').addEventListener('change', e => { $('#ntime').hidden = e.target.checked; });
-    $('[name=n_from]').addEventListener('change', e => { const [h, m] = e.target.value.split(':').map(Number), to = $('[name=n_to]'); if (isFinite(h) && to.value <= e.target.value) to.value = String(Math.min(23, h + 1)).padStart(2, '0') + ':' + String(h >= 23 ? 59 : m).padStart(2, '0'); });
+    const n1 = $('[name=n_day]'), n2 = $('[name=n_day2]'); let p0 = day;
+    n1.addEventListener('change', () => { if (p0 && n1.value) n2.value = pIso(pAdd(new Date(n2.value + 'T12:00:00'), Math.round((new Date(n1.value + 'T12:00:00') - new Date(p0 + 'T12:00:00')) / 864e5))); p0 = n1.value; });
+    n2.addEventListener('change', () => { if (n2.value < n1.value) n2.value = n1.value; });
+    $('[name=n_from]').addEventListener('change', e => { if (n1.value !== n2.value) return; const [h, m] = e.target.value.split(':').map(Number), to = $('[name=n_to]'); if (isFinite(h) && to.value <= e.target.value) to.value = String(Math.min(23, h + 1)).padStart(2, '0') + ':' + String(h >= 23 ? 59 : m).padStart(2, '0'); });
   }
   async function newSave(b) {
     const f = $('#nf').elements, v = n => f[n].type === 'checkbox' ? f[n].checked : f[n].value.trim(); b.disabled = true; b.classList.add('sav'); b.innerHTML = '<span class="spin" aria-hidden="true"></span>Ukladám…'; msg(newPh.length ? 'Ukladám udalosť a fotky…' : 'Ukladám…', 'i');
-    try { const r = await api('event_new', { key: newKey, photos: newPh, title: v('n_title'), day: v('n_day'), allDay: v('n_all'), from: v('n_from'), to: v('n_to'), location: v('n_loc'), description: v('n_desc'), cal: v('n_cal') });
-      onClose = () => { window.__calFresh && window.__calFresh(); }; if (r.queued) { msg('Bez internetu – odošle sa samo.', 'i'); setTimeout(() => back(), 1500); } else if (r.photo_error) { newPh = []; $('#nph').remove(); b.remove(); msg(`Udalosť je uložená, ale ${r.photo_error} z fotiek sa nepodarilo nahrať. Pridaj ich v pracovnom liste.`, 'e'); } else back();
+    try { const r = await api('event_new', { key: newKey, photos: newPh, title: v('n_title'), day: v('n_day'), day2: v('n_day2'), allDay: v('n_all'), from: v('n_from'), to: v('n_to'), location: v('n_loc'), description: v('n_desc'), cal: v('n_cal') });
+      for (const k in PC) delete PC[k]; onClose = () => { newFresh ? newFresh() : window.__calFresh && window.__calFresh(); }; if (!tech && !r.queued && !r.photo_error) toast('Uložené, v Google kalendári bude o chvíľu'); if (r.queued) { msg('Bez internetu – odošle sa samo.', 'i'); setTimeout(() => back(), 1500); } else if (r.photo_error) { newPh = []; $('#nph').remove(); b.remove(); msg(`Udalosť je uložená, ale ${r.photo_error} z fotiek sa nepodarilo nahrať. Pridaj ich v pracovnom liste.`, 'e'); } else back();
     } catch (e) { b.disabled = false; b.classList.remove('sav'); b.textContent = 'Pridať do kalendára'; msg(e.message, 'e'); }
   }
   /* ---------- Úprava skutočnej udalosti (iba kancelária) ---------- */
@@ -462,7 +466,7 @@
       <div class="x-c">${inp('n_loc', 'Miesto', v.location)}${area('n_desc', 'Popis', v.desc)}
       <label class="x-f"><span>Kalendár</span><select class="x-i" name="n_cal">${d.cals.map(c => `<option value="${esc(c.id)}" ${c.id === v.cal ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select></label></div></fieldset></form>
       <div class="x-acts" style="margin:0 0 12px"><button type="button" class="btn" data-a="edsheet">Pracovný list</button>${d.code ? '<button type="button" class="btn" data-a="edcard">Karta zákazníka</button>' : ''}${ph.map(p => `<a class="btn" href="tel:${p}">Zavolať ${telF(p)}</a>`).join('')}${d.location ? `<a class="btn" href="${esc(mapUrl(d.location))}" target="_blank" rel="noopener">Navigovať</a>` : ''}</div>
-      <div class="x-c"><div class="ex" data-cal="${esc(d.cal)}" data-id="${esc(d.id)}"></div></div>${d.own ? '<div class="x-acts"><button type="button" class="btn" data-a="eddel">Zmazať udalosť</button></div>' : ''}`, { bar: '<div class="x-bar" id="edbar" hidden><button type="button" class="btn x-p" data-a="edsave">Uložiť zmeny</button></div>' });
+      <div class="x-c"><div class="ex" data-cal="${esc(d.cal)}" data-id="${esc(d.id)}"></div></div>${!d.why ? '<div class="x-acts"><button type="button" class="btn" style="color:#b3121a" data-a="eddel">Zmazať udalosť</button></div>' : ''}`, { bar: '<div class="x-bar" id="edbar" hidden><button type="button" class="btn x-p" data-a="edsave">Uložiť zmeny</button></div>' });
     const fm = $('#ef2'), f = fm.elements; EC = { d, o, raw, key, card, fresh, ev }; let p0 = v.day;
     const grow = t => { t.style.height = 'auto'; t.style.height = Math.min(t.scrollHeight + 2, 420) + 'px'; }; grow(f.n_title); grow(f.n_desc);
     const chk = () => { if (!EC || EC.key !== key || !$('#ef2')) return; const n = edVals(), ch = edDiff(n, o); if (ch) ED[key] = { v: n, o }; else delete ED[key]; $('#edbar').hidden = !ch; };
@@ -480,7 +484,7 @@
     const c = EC; if (!c) return;
     if (a === 'edsheet') return push(scrSheet(() => api('open', { cal: c.d.cal, id: c.d.id })));
     if (a === 'edcard') { onClose = () => c.card(c.d.code); return back(); }
-    if (a === 'eddel') { if (!await ask('Naozaj zmazať túto udalosť?', 'Je iba v aplikácii, v Google kalendári nie je.', 'Zmazať')) return; b.disabled = true; try { await api('event_del', { cal: c.d.cal, id: c.d.id }); } catch (e) { b.disabled = false; return msg(e.message, 'e'); } delete ED[c.key]; onClose = c.fresh; return back(); }
+    if (a === 'eddel') { if (!await ask('Naozaj zmazať túto udalosť?', c.d.own ? 'Ešte nie je v Google kalendári, zmaže sa hneď.' : 'Zmaže sa aj z Google kalendára (tam zostane 30 dní v koši). Vyplnený pracovný list a fotky zostanú v CRM.', 'Zmazať')) return; b.disabled = true; try { await api('event_del', { cal: c.d.cal, id: c.d.id }); } catch (e) { b.disabled = false; return msg(e.message, 'e'); } delete ED[c.key]; for (const k in PC) delete PC[k]; onClose = c.fresh; toast('Udalosť je zmazaná'); return back(); }
     b.disabled = true; b.classList.add('sav'); b.innerHTML = '<span class="spin" aria-hidden="true"></span>Ukladám…';
     try { const r = await api('event_save', { cal: c.d.cal, id: c.d.id, o: c.raw, v: Object.fromEntries(Object.entries(edVals()).map(([k, x]) => [k, String(x) === String(c.o[k]) ? c.raw[k] : x])) }); delete ED[c.key]; for (const k in PC) delete PC[k]; onClose = c.fresh; toast(r.queued ? 'Bez internetu – odošle sa samo.' : c.d.own ? 'Uložené' : 'Uložené, v Google kalendári bude do minúty'); back(); }
     catch (e) { b.disabled = false; b.classList.remove('sav'); b.textContent = 'Uložiť zmeny'; msg(e.message, 'e'); }
@@ -597,6 +601,8 @@ const add = e => { e.stopPropagation(); const s = document.querySelector('.mc-d.
     openEvent(ev, close) { reset(close); return push(scrSheet(() => api('open', { cal: ev.calendarId || ev.calendar_id || ev.cal, id: ev.id || ev.event_id }))); },
     /** Kancelária: úprava skutočnej udalosti. */
     editEvent(ev, card, fresh) { const k = ev.id; reset(() => { if (ED[k]) toast('Zmeny nie sú uložené, zostali rozpísané v udalosti.', 1); }); return push(scrEdit(ev, card, fresh)); },
+    /** Kancelária: nová udalosť rovno do Google kalendára. */
+    newEvent(day, fresh) { newDay = day || null; newFresh = fresh; reset(); return push(scrNew); },
     openJob(id, close) { reset(close); return push(scrSheet(() => api('sheet', { job_id: id }))); },
     openStock(close) { reset(close); return push(scrStock); },
     /** Vyplnený list a fotky do detailu udalosti v kancelárskom kalendári. */
