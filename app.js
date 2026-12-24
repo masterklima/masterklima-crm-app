@@ -131,6 +131,7 @@
   }
   async function call(name, args){
     if (name === 'crmThumbs' || name === 'crmPhoto') return photoApi({ action: name === 'crmThumbs' ? 'thumbs' : 'full', ids: name === 'crmThumbs' ? J(args[0]) : [args[0]] });
+    if (name === 'crmTicketPhoto') return photoApi({ action: 'ticket', ticket: args[0] });
     if (name === 'crmMailApi') return photoApi(J(args[0]));
     if (NOT_YET[name]) return notAvail(NOT_YET[name]);
     const m = MAP[name]; if (!m) return JSON.stringify({ error: 'Neznáma operácia: ' + name });
@@ -231,8 +232,18 @@
     prefetch();
     while (!window.MKTech || !document.querySelector('main')) await new Promise(r => setTimeout(r, 30));
     if (isTech) window.MKTech.startTech(as ? Object.assign({}, me, { name: 'Náhľad technika – ' + as }) : me, as);
-    userMenu(me, as); watchVersion();
+    userMenu(me, as); watchVersion(); if (!isTech) watchHealth();
     const oe = window.onerror; window.onerror = (m, ...a) => /ResizeObserver/.test(String(m)) ? true : oe ? oe(m, ...a) : false; // neškodné hlásenie prehliadača neukazujeme
+  }
+  /* ---------- Upozornenia pre kanceláriu: keď sa niečo na pozadí pokazí, ukáže sa hore červený pás ---------- */
+  async function watchHealth(){
+    const h = document.querySelector('header'), box = document.createElement('div'); box.id = 'mkHealth'; box.hidden = true; h.appendChild(box);
+    const es = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+    const st = document.createElement('style'); st.textContent = '#mkHealth{margin:10px 0 0;background:#fff;color:#141414;border-radius:12px;border-left:6px solid #d6141a;font:15px/1.4 Inter,system-ui,sans-serif;max-height:50vh;overflow:auto}#mkHealth summary{cursor:pointer;padding:12px 14px;font-weight:700;list-style:none}#mkHealth summary::-webkit-details-marker{display:none}#mkHealth summary::after{content:"ukázať";float:right;font-weight:600;color:#d6141a}#mkHealth details[open] summary::after{content:"skryť"}#mkHealth p{margin:0;padding:10px 14px;border-top:1px solid #e6e6e6}#mkHealth button{display:inline-block;margin:8px 8px 0 0;min-height:40px;padding:0 14px;border:1px solid #bbb;border-radius:9px;background:#fff;color:#141414;font:600 14px Inter,system-ui,sans-serif;cursor:pointer}'; document.head.appendChild(st);
+    const show = d => { const l = d.items || [], op = !!box.querySelector('details[open]'); box.hidden = !l.length; box.innerHTML = l.length ? `<details ${op ? 'open' : ''}><summary>${l.length === 1 ? '1 upozornenie' : l.length + (l.length < 5 ? ' upozornenia' : ' upozornení')}</summary>${l.map(i => `<p>${es(i.t)}${i.job ? `<br><button type="button" data-hj="${es(i.job)}">Pracovný list</button>` : ''}${i.miss ? `<button type="button" data-hm="${es(i.miss)}">V poriadku, skryť</button>` : ''}</p>`).join('')}</details>` : ''; };
+    const load = async o => { try { const stuck = (await qAll()).filter(x => (x.tries || 0) >= 5).length, d = JSON.parse(await run('crmTech', [JSON.stringify(Object.assign({ action: 'maint' }, o || {}))])); if (d.error) return; if (stuck) d.items.push({ t: `V tomto telefóne čaká ${stuck} neodoslaných zmien, server ich odmieta.` }); show(d); } catch {} };
+    box.addEventListener('click', e => { const j = e.target.closest('[data-hj]'), m = e.target.closest('[data-hm]'); if (j) return window.MKTech.openJob(j.dataset.hj, () => load()); if (m) { m.disabled = true; load({ op: 'miss_ok', job_id: m.dataset.hm }); } });
+    load(); setInterval(() => { if (!document.hidden) load(); }, 10 * 60e3); document.addEventListener('visibilitychange', () => { if (!document.hidden) load(); });
   }
   /* ---------- Svetlý / tmavý vzhľad: predvolený je svetlý, dá sa prepnúť v menu účtu ---------- */
   const theme = () => { try { return localStorage.getItem('mkTheme') || 'light'; } catch { return 'light'; } };
@@ -243,7 +254,7 @@
     + `html .mc-d .e{font:400 13px/1.32 "Roboto Condensed",sans-serif-condensed,"Arial Narrow",sans-serif}html .mc-d .n{padding:0 1px}html .mc-d .more{all:unset;font:600 11px Inter,sans-serif;color:var(--mute);padding-left:2px}@media(max-width:899px){html .mc-d{padding:2px 0 4px 2px}}@media(min-width:900px){html .mc-d .e{font-size:14px}}`
     + `html[data-theme=light] .mc-d.today{background:#fff6c8!important}html[data-theme=dark] .mc-d.today{background:#3a3417!important}html[data-theme=light] .mc-d .e${LT}@media (prefers-color-scheme:light){html:not([data-theme]) .mc-d .e${LT}}`;
   /* ---------- Nová verzia + odhlásenie ---------- */
-  const VER = '2026-12-24.30';
+  const VER = '2026-12-24.31';
   async function checkVersion(force){
     try { const v = (await (await fetch('version.json?' + Date.now(), { cache: 'no-store' })).json()).v; if (v === VER) return false;
       let b = document.getElementById('mkVer'); if (!b){ b = document.createElement('button'); b.id = 'mkVer'; b.type = 'button'; b.textContent = 'Nová verzia – ťukni a obnov'; b.style.cssText = 'position:fixed;left:50%;transform:translateX(-50%);top:calc(8px + env(safe-area-inset-top));z-index:9998;background:#17683a;color:#fff;border:0;border-radius:24px;padding:12px 18px;font:600 15px Inter,system-ui,sans-serif;box-shadow:0 4px 14px #0005;cursor:pointer'; b.onclick = window.__mkReload; document.body.appendChild(b); } return true;
