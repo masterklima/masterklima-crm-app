@@ -92,9 +92,9 @@
   }
   function frame(title, sub, html, o) {
     o = o || {};
-    root.innerHTML = `<div class="x-top"><button type="button" data-a="back" aria-label="Späť">← Späť</button><b>${esc(title)}${sub ? `<br><small>${esc(sub)}</small>` : ''}</b>${o.right || ''}</div><div class="x-msg" role="status"></div><div class="x-body"><div class="in">${html}</div></div>${o.bar || ''}`;
+    root.innerHTML = `<div class="x-top"><button type="button" data-a="back" aria-label="Späť">← Späť</button><b>${esc(title)}${sub ? `<br><small>${esc(sub)}</small>` : ''}</b>${o.right || '<button type="button" data-a="prob" style="margin-left:auto;flex:none">Problém?</button>'}</div><div class="x-msg" role="status"></div><div class="x-body"><div class="in">${html}</div></div>${o.bar || ''}`;
   }
-  function msg(t, k) { if (!root) { if (!t) return; const o = document.createElement('div'); o.setAttribute('role', 'status'); o.textContent = t; o.style.cssText = `position:fixed;left:50%;transform:translateX(-50%);bottom:110px;z-index:9999;max-width:88vw;padding:12px 18px;border-radius:12px;font:600 15px Inter,system-ui,sans-serif;color:#fff;background:${k === 'e' ? '#b3121a' : '#17683a'}`; document.body.appendChild(o); setTimeout(() => o.remove(), 3500); return; } const m = $('.x-msg'); if (m) { m.className = 'x-msg ' + (k ? 'x-' + k : ''); m.textContent = t || ''; } }
+  function msg(t, k) { if (k === 'e' && t) errAdd(t); if (!root) { if (!t) return; const o = document.createElement('div'); o.setAttribute('role', 'status'); o.textContent = t; o.style.cssText = `position:fixed;left:50%;transform:translateX(-50%);bottom:110px;z-index:9999;max-width:88vw;padding:12px 18px;border-radius:12px;font:600 15px Inter,system-ui,sans-serif;color:#fff;background:${k === 'e' ? '#b3121a' : '#17683a'}`; document.body.appendChild(o); setTimeout(() => o.remove(), 3500); return; } const m = $('.x-msg'); if (m) { m.className = 'x-msg ' + (k ? 'x-' + k : ''); m.textContent = t || ''; } }
   async function push(scr) { stack.push(scr); history.pushState({ mkx: stack.length }, ''); await draw(); }
   async function draw() { const s = stack[stack.length - 1]; if (!s) return; try { await s(); } catch (e) { frame('Chyba', '', `<div class="x-c"><p>${esc(e.message)}</p><div class="x-acts"><button class="btn" type="button" data-a="retry">Skúsiť znova</button></div></div>`); } }
   async function leave() { // Späť vždy uloží rozpracovaný protokol a povie, ako to dopadlo
@@ -109,7 +109,7 @@
     draw();
   }
   let onClose = null;
-  window.__mkPop = () => { if (!root || !stack.length) return false; back(true); return true; };
+  window.__mkPop = () => { if (PB) { PB.close(); return true; } if (!root || !stack.length) return false; back(true); return true; };
   function reset(close) { shell(); onClose = close || null; for (let i = stack.length; i > 0; i--) stack.pop(); }
 
   /* ---------- Udalosť ---------- */
@@ -134,7 +134,7 @@
     return l.length ? `<div class="x-c vers"><h3>Uložené verzie (${act.length})</h3>${act.map(row).join('')}${del.length ? `<details style="margin-top:10px"><summary class="mu" style="padding:8px 0">Zmazané verzie (${del.length})</summary>${del.map(row).join('')}</details>` : ''}</div>` : ''; };
   const versSet = (b, d) => { if (!d.versions) return; [SH && SH.d, EVS].forEach(s => { if (s) s.versions = d.versions; }); const c = b.closest('.vers'); if (c) c.outerHTML = versHtml({ versions: d.versions }); };
   /** Potvrdenie priamo v aplikácii. */
-  const ask = (t, sub, yes) => new Promise(res => { const o = document.createElement('div'); o.className = 'mkx'; o.style.cssText = 'position:fixed;inset:0;z-index:9999;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;padding:20px'; o.innerHTML = `<div role="alertdialog" aria-modal="true" style="background:#fff;color:#111;border-radius:16px;padding:20px;max-width:360px;width:100%"><b style="font-size:18px">${esc(t)}</b><p style="margin:8px 0 16px;color:#555">${esc(sub)}</p><div style="display:flex;gap:10px"><button type="button" class="btn" data-r="0" style="flex:1">Nie</button><button type="button" class="btn x-p" data-r="1" style="flex:1">${esc(yes)}</button></div></div>`; o.addEventListener('click', e => { e.stopPropagation(); const r = e.target.closest('[data-r]'); if (r || e.target === o) { o.remove(); res(!!r && r.dataset.r === '1'); } }); (root || document.body).appendChild(o); });
+  const ask = (t, sub, yes) => new Promise(res => { const o = document.createElement('div'); o.className = 'mkx'; o.style.cssText = 'position:fixed;inset:0;z-index:9999;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;padding:20px'; o.innerHTML = `<div role="alertdialog" aria-modal="true" style="background:#fff;color:#111;border-radius:16px;padding:20px;max-width:360px;width:100%"><b style="font-size:18px">${esc(t)}</b><p style="margin:8px 0 16px;color:#555">${esc(sub)}</p><div style="display:flex;gap:10px"><button type="button" class="btn" data-r="0" style="flex:1">Nie</button><button type="button" class="btn x-p" data-r="1" style="flex:1">${esc(yes)}</button></div></div>`; o.addEventListener('click', e => { e.stopPropagation(); const r = e.target.closest('[data-r]'); if (r || e.target === o) { o.remove(); res(!!r && r.dataset.r === '1'); } }); ((PB && PB.el) || root || document.body).appendChild(o); });
   const scrVer = id => async () => { frame('Uložená verzia', '', '<div class="x-ld">Načítavam…</div>'); const v = await api('version', { id }); frame(`${v.no}. verzia`, `${fd(iso(new Date(v.saved_at)))} o ${hm(v.saved_at)}${v.who ? ' · ' + v.who : ''}`, `<p class="mu" style="margin:0 0 10px">Iba na čítanie. Upravovať sa dá v pracovnom liste.</p>${filled(v)}`); };
 
   /** Administrátor: zmazať celý pracovný list alebo ho do 10 dní obnoviť. */
@@ -436,6 +436,32 @@
   };
   let CARD = null;
 
+  /* ---------- Nahlásiť problém: okno nad všetkým, rozpísaný list ani udalosť pod ním sa nestratia ---------- */
+  let PB = null; const ERR = [];
+  function errAdd(t) { ERR.push(new Date().toLocaleTimeString('sk-SK') + ' ' + String(t).slice(0, 300)); if (ERR.length > 8) ERR.shift(); }
+  addEventListener('error', e => errAdd(`${e.message || 'chyba'} @ ${String(e.filename || '').split('/').pop()}:${e.lineno || 0}`)); addEventListener('unhandledrejection', e => errAdd((e.reason && e.reason.message) || e.reason));
+  const PS = { new: ['Nahlásené', 'x-r'], doing: ['Rieši sa', 'x-w'], done: ['Vyriešené', 'x-ok'] };
+  function openProblem(close) {
+    if (PB) return; style();
+    const o = document.createElement('div'); o.className = 'mkx'; o.lang = 'sk'; o.style.zIndex = 9998; o.setAttribute('role', 'dialog'); o.setAttribute('aria-label', 'Nahlásiť problém');
+    const hd = root && root.querySelector('.x-top b'), j = (SH && SH.d.job) || {}, info = { obrazovka: hd ? hd.innerText.replace(/\n/g, ' · ') : 'Kalendár', praca: j.code || null, udalost: (EV && root && EV.id) || null };
+    let ph = [], list = null, id = crypto.randomUUID(), sent = false; const q = x => o.querySelector(x), say = (t, k) => { const m = q('.x-msg'); m.textContent = t || ''; m.className = 'x-msg' + (k ? ' x-' + k : ''); };
+    const phs = () => `<div class="x-pt" style="border:0;padding:0">${ph.length ? `<div class="th">${ph.map((u, i) => `<span><img src="${u}" alt="Fotka ${i + 1}"><button type="button" data-p="del" data-i="${i}" aria-label="Odstrániť fotku">✕</button></span>`).join('')}</div>` : ''}<div class="x-u"><label class="x-a">Odfotiť<input type="file" accept="image/*" capture="environment" hidden></label><label>Screenshot / galéria<input type="file" accept="image/*" multiple hidden></label></div></div>`;
+    const items = () => !list ? '<p class="mu">Načítavam…</p>' : list.length ? list.map(x => `<div class="x-li"><div style="display:flex;gap:8px;justify-content:space-between"><b class="hid" style="white-space:pre-wrap">${esc(x.text || 'Iba fotka')}</b><span class="x-pill ${PS[x.status][1]}" style="flex:none;align-self:flex-start">${PS[x.status][0]}</span></div>${x.photos.length ? `<div class="th" style="margin-top:8px">${x.photos.map((u, i) => `<span><a href="${esc(u)}" target="_blank" rel="noopener"><img loading="lazy" src="${esc(u)}" alt="Fotka ${i + 1}"></a></span>`).join('')}</div>` : ''}${x.reply ? `<p style="margin-top:8px"><b>Odpoveď:</b> ${esc(x.reply)}</p>` : ''}<p class="mu">${fd(iso(new Date(x.created_at)))} o ${hm(x.created_at)}${x.by_name ? ' · ' + esc(x.by_name) : ''}${x.team ? ' · ' + esc(x.team) : ''}</p>${tech ? '' : `<div class="x-acts" style="margin-top:4px"><button type="button" class="btn x-s" data-p="st" data-id="${esc(x.id)}" data-s="${x.status === 'done' ? 'new' : 'done'}">${x.status === 'done' ? 'Znova otvoriť' : 'Vyriešené'}</button></div>`}</div>`).join('') : '<p class="mu">Zatiaľ nič.</p>';
+    o.innerHTML = `<div class="x-top"><button type="button" data-p="back" aria-label="Späť">← Späť</button><b>Nahlásiť problém</b></div><div class="x-msg" role="status"></div><div class="x-body"><div class="in"><div class="x-c"><h3>Čo nefunguje alebo čo by malo byť inak?</h3><label class="x-f"><span>Napíš vlastnými slovami, pokojne aj po maďarsky.</span><textarea class="x-i" name="pt" rows="5" placeholder="napr. Pri ukladaní protokolu sa nič nestalo."></textarea></label><div id="pph" style="margin-top:12px">${phs()}</div><p class="mu" style="margin-top:10px">Automaticky sa pridá obrazovka, na ktorej si bol, verzia aplikácie a typ telefónu.</p><div class="x-acts"><button type="button" class="btn x-p" data-p="send" style="flex:1">Odoslať</button></div></div><div class="x-c"><h3>${tech ? 'Moje hlásenia' : 'Hlásenia'}</h3><div id="pl">${items()}</div></div></div></div>`;
+    document.body.appendChild(o); history.pushState({ mkx: 'p' }, '');
+    PB = { el: o, close() { PB = null; o.remove(); if (close) close(); } };
+    api('problem', {}).then(d => { if (!sent) list = d.items || []; }).catch(() => { list = list || []; }).finally(() => { if (q('#pl')) q('#pl').innerHTML = items(); });
+    o.addEventListener('change', async e => { const t = e.target; if (t.type !== 'file' || !t.files.length) return; let er = ''; say('Pripravujem fotky…', 'i'); q('[data-p=send]').disabled = true; for (const f of [...t.files]) { if (ph.length >= 6) { er = 'Naraz sa dá pridať najviac 6 fotiek.'; break; } try { ph.push(await shrink(f, 2000)); } catch (x) { er = x.message; } } q('#pph').innerHTML = phs(); q('[data-p=send]').disabled = false; say(er, er ? 'e' : ''); });
+    o.addEventListener('click', async e => { const b = e.target.closest('[data-p]'); if (!b) return; const a = b.dataset.p;
+      if (a === 'back') { if ((q('[name=pt]').value.trim() || ph.length) && !await ask('Zahodiť hlásenie?', 'Ešte nie je odoslané.', 'Zahodiť')) return; return history.back(); }
+      if (a === 'del') { ph.splice(+b.dataset.i, 1); q('#pph').innerHTML = phs(); return; }
+      if (a === 'st') { b.disabled = true; try { const d = await api('problem', { op: 'status', id: b.dataset.id, status: b.dataset.s }); if (d.items) { list = d.items; q('#pl').innerHTML = items(); } } catch (x) { b.disabled = false; say(x.message, 'e'); } return; }
+      if (a === 'send') { const text = q('[name=pt]').value.trim(); if (!text && !ph.length) return say('Napíš, čo nefunguje, alebo pridaj fotku.', 'e'); b.disabled = true; b.textContent = 'Odosielam…'; say('');
+        try { const d = await api('problem', { op: 'add', id, text, photos: ph, info: { ...info, verzia: window.__mkVer || '', telefon: navigator.userAgent, displej: `${innerWidth}×${innerHeight}`, internet: navigator.onLine, chyby: ERR.slice(), cas: new Date().toISOString() } }); sent = true; if (d.items) list = d.items; ph = []; id = crypto.randomUUID(); q('[name=pt]').value = ''; q('#pph').innerHTML = phs(); q('#pl').innerHTML = items(); say(d.queued ? 'Bez internetu – odošle sa samo.' : 'Ďakujeme, hlásenie je odoslané.'); q('.x-body').scrollTop = 0; } catch (x) { say(x.message, 'e'); }
+        b.disabled = false; b.textContent = 'Odoslať'; } });
+  }
+
   /* ---------- Čo chýba v sklade ---------- */
   let STE = null, STD = null; // práve upravovaná položka (iba administrátor) a posledný zoznam
   const stEdit = s => `<form class="x-li" id="ste" onsubmit="return false">${inp('se_item', 'Čo chýba?', s.item)}<div class="g2">${inp('se_qty', 'Koľko?', s.qty)}${inp('se_note', 'Poznámka', s.note)}</div><label class="x-f"><span>Stav</span><select class="x-i" name="se_status">${['open', 'ordered', 'done', 'cancelled'].map(k => `<option value="${k}" ${s.status === k ? 'selected' : ''}>${SR[k]}</option>`).join('')}</select></label><p class="mu">${fd(s.created_at)} · ${esc(s.who || '')}</p><div class="x-acts"><button type="button" class="btn x-p" data-a="stsave" data-id="${s.id}" style="flex:1">Uložiť</button><button type="button" class="btn" data-a="stx">Späť bez uloženia</button></div></form>`;
@@ -522,6 +548,7 @@
     const b = e.target.closest('[data-a]'); if (!b || (b.tagName === 'INPUT' && b.type === 'checkbox')) return; const a = b.dataset.a;
     try {
       if (a === 'back') return back();
+      if (a === 'prob') return openProblem();
       if (a === 'retry') return draw();
       if (a === 'opensheet') { const ev = EV; return push(scrSheet(() => EVS && EVS.job ? api('sheet', { job_id: EVS.job.id }) : api('open', { cal: ev.cal, id: ev.id }))); }
       if (a === 'card') { const id = SH.d.job.id; if (SH.dirty) await saveSheet(false, true); return push(scrCard(id)); }
@@ -613,10 +640,10 @@
   /* Technik: ten istý kalendár ako v kancelárii (modul CRM v režime technika), dole Kalendár / Sklad / Účet. */
   function techNav(who) {
     me = who; style();
-    const s = document.createElement('style'); s.textContent = 'body.tech nav.tnav{position:fixed;left:0;right:0;bottom:0;display:grid;grid-template-columns:repeat(3,1fr);background:#141414;border-top:3px solid var(--red,#d6141a);z-index:6;padding-bottom:env(safe-area-inset-bottom)}nav.tnav button{background:none;border:0;color:#cfcfcc;font:600 12px Inter,system-ui,sans-serif;min-height:58px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;cursor:pointer}nav.tnav button i{font-style:normal;font-size:18px}nav.tnav button[aria-current=true]{color:#fff}nav.tnav button[aria-current=true] i{color:var(--red,#d6141a)}body.tech main{padding-bottom:96px}body.tech .search{display:none!important}@media(min-width:900px){body.tech .kd,body.tech .mc-panel{left:0!important}}'; document.head.appendChild(s);
+    const s = document.createElement('style'); s.textContent = 'body.tech nav.tnav{position:fixed;left:0;right:0;bottom:0;display:grid;grid-template-columns:repeat(4,1fr);background:#141414;border-top:3px solid var(--red,#d6141a);z-index:6;padding-bottom:env(safe-area-inset-bottom)}nav.tnav button{background:none;border:0;color:#cfcfcc;font:600 12px Inter,system-ui,sans-serif;min-height:58px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;cursor:pointer}nav.tnav button i{font-style:normal;font-size:18px}nav.tnav button[aria-current=true]{color:#fff}nav.tnav button[aria-current=true] i{color:var(--red,#d6141a)}body.tech main{padding-bottom:96px}body.tech .search{display:none!important}@media(min-width:900px){body.tech .kd,body.tech .mc-panel{left:0!important}}'; document.head.appendChild(s);
     const n = document.createElement('nav'); n.className = 'tnav'; n.setAttribute('aria-label', 'Hlavné menu');
-    n.innerHTML = '<button type="button" data-t="cal" aria-current="true"><i>▦</i>Kalendár</button><button type="button" data-t="box"><i>❒</i>Čo chýba v sklade</button><button type="button" data-t="me"><i>☺</i>Účet</button>';
-    n.addEventListener('click', e => { const b = e.target.closest('[data-t]'); if (!b) return; if (b.dataset.t === 'cal') return window.__showCal && window.__showCal(true); reset(); push(b.dataset.t === 'box' ? scrStock : scrMe); });
+    n.innerHTML = '<button type="button" data-t="cal" aria-current="true"><i>▦</i>Kalendár</button><button type="button" data-t="box"><i>❒</i>Čo chýba v sklade</button><button type="button" data-t="prob"><i>⚑</i>Nahlásiť problém</button><button type="button" data-t="me"><i>☺</i>Účet</button>';
+    n.addEventListener('click', e => { const b = e.target.closest('[data-t]'); if (!b) return; if (b.dataset.t === 'cal') return window.__showCal && window.__showCal(true); if (b.dataset.t === 'prob') return openProblem(); reset(); push(b.dataset.t === 'box' ? scrStock : scrMe); });
     document.body.appendChild(n);
     const plus = document.createElement('button'); plus.type = 'button'; plus.className = 'mc-fab'; plus.textContent = '+'; plus.setAttribute('aria-label', 'Nová udalosť');
 const add = e => { e.stopPropagation(); const s = document.querySelector('.mc-d.sel'); newDay = s ? s.dataset.mday : null; reset(); push(scrNew); };
@@ -634,6 +661,7 @@ const add = e => { e.stopPropagation(); const s = document.querySelector('.mc-d.
     /** Kancelária: nová udalosť rovno do Google kalendára. */
     newEvent(day, fresh) { newDay = day || null; newFresh = fresh; reset(); return push(scrNew); },
     openJob(id, close) { reset(close); return push(scrSheet(() => api('sheet', { job_id: id }))); },
+    openProblem,
     openStock(close) { reset(close); return push(scrStock); },
     /** Vyplnený list a fotky do detailu udalosti v kancelárskom kalendári. */
     evExtras: el => evExtras(el),
