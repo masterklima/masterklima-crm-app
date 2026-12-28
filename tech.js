@@ -303,8 +303,8 @@
   const plusY = (iso, n) => (+iso.slice(0, 4) + n) + iso.slice(4, 10);
   function acLive(ls) {
     const w = $('#acw'), j = SH && SH.d.job, dt = j && j.job_date && String(j.job_date).slice(0, 10); if (!w || !dt) return;
-    const old = SH.d.warranty.filter(q => !q.isNew), was = SH.d.warranty.filter(q => q.isNew); if (!was.length && (j.job_type !== 'montaz' || old.some(q => q.installed === dt))) return;
-    const sn = was.flatMap(q => q.serials || []), l = ls.slice(0, 8).map((label, i) => { const y = /midea|x-?treme|bre+zele+s|solunar|portasplit|mission/i.test(label) ? 5 : 3; return { label, installed: dt, base: plusY(dt, 2), ext: plusY(dt, y), years: y, isNew: true, serials: i ? [] : sn }; });
+    if (j.job_type !== 'montaz') return; const was = SH.d.warranty.filter(q => q.isNew), old = SH.d.warranty.filter(q => !q.isNew && q.installed !== dt), nx = (was[0] || {}).next_cleaning;
+    const sn = was.flatMap(q => q.serials || []), l = ls.slice(0, 8).map((label, i) => { const y = /midea|x-?treme|bre+zele+s|solunar|portasplit|mission/i.test(label) ? 5 : 3; return { label, installed: dt, base: plusY(dt, 2), ext: plusY(dt, y), years: y, isNew: true, serials: i ? [] : sn, next_cleaning: nx }; });
     w.innerHTML = warr([...l, ...old]);
   }
   /* „Bez pripomienok“ zapíše tento text do poľa pripomienok (je potom aj v protokole) a pole skryje. */
