@@ -257,7 +257,7 @@
     + '.mc-mode [data-mview=week]{order:1}.mc-mode [data-mview=day]{order:2}.mc-mode .kq{order:3}header h1 .mkLogo{display:block;height:44px;width:auto}'
     + `html[data-theme=light] .mc-d.today{background:#fff6c8!important}html[data-theme=dark] .mc-d.today{background:#3a3417!important}html[data-theme=light] .mc-d .e${LT}@media (prefers-color-scheme:light){html:not([data-theme]) .mc-d .e${LT}}`;
   /* ---------- Nová verzia + odhlásenie ---------- */
-  const VER = window.__mkVer = '2026-12-28.66';
+  const VER = window.__mkVer = '2026-12-28.67';
   async function checkVersion(force){
     try { const v = (await (await fetch('version.json?' + Date.now(), { cache: 'no-store' })).json()).v; if (v === VER) return false;
       let b = document.getElementById('mkVer'); if (!b){ b = document.createElement('button'); b.id = 'mkVer'; b.type = 'button'; b.textContent = 'Nová verzia – ťukni a obnov'; b.style.cssText = 'position:fixed;left:50%;transform:translateX(-50%);top:calc(8px + env(safe-area-inset-top));z-index:9998;background:#17683a;color:#fff;border:0;border-radius:24px;padding:12px 18px;font:600 15px Inter,system-ui,sans-serif;box-shadow:0 4px 14px #0005;cursor:pointer'; b.onclick = window.__mkReload; document.body.appendChild(b); } return true;

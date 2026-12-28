@@ -654,7 +654,8 @@
   /* Ťuknutie na vlastný návrh v zozname dňa otvorí rovno úpravu. */
   document.addEventListener('click', e => { const r = e.target.closest && e.target.closest('.mc-ev[data-mev],.mc-ev[data-kev]'); if (!r || e.target.closest('button,a,input,textarea,label,.ex') || ![...r.querySelectorAll('.mc-tag')].some(x => x.textContent === 'návrh')) return;
     const q = '[data-medit],[data-kedit]', b = r.querySelector(q); if (b) { e.stopPropagation(); e.preventDefault(); b.click(); return; }
-    setTimeout(() => { const w = document.querySelector(`.mc-ev.open ${q.split(',')[0]}, .mc-ev.open ${q.split(',')[1]}`); if (w) w.click(); }, 0); }, true);
+    const at = [...document.querySelectorAll('.mc-ev')].indexOf(r); // otvorených môže byť viac udalostí, preto podľa poradia riadka
+    setTimeout(() => { const x = document.querySelectorAll('.mc-ev')[at], w = x && x.querySelector(q); if (w) w.click(); }, 0); }, true);
   try { Object.defineProperty(window, '__kDraftBtn', { get: () => () => '', set() {}, configurable: true }); } catch {} // „Vytvoriť prácu“ už netreba
   /* Technik: ten istý kalendár ako v kancelárii (modul CRM v režime technika), dole Kalendár / Sklad / Účet. */
   function techNav(who) {
