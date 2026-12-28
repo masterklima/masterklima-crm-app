@@ -46,7 +46,7 @@
 .mkx .x-c h3{font-size:16px;font-weight:700;margin-bottom:8px}.mkx .x-c h4{font-size:14px;font-weight:700;margin:16px 0 6px}.mkx .mu{color:#6a6a70;font-size:13.5px}
 .mkx .hid{white-space:pre-wrap;overflow-wrap:anywhere}
 .mkx .btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:46px;padding:10px 16px;border-radius:12px;border:1px solid #141414;background:#fff;color:#141414;font:600 15.5px var(--ff);text-decoration:none;cursor:pointer}
-.mkx .btn.x-p{background:#d6141a;border-color:#d6141a;color:#fff}.mkx .btn.x-k{background:#141414;color:#fff}.mkx .btn.x-s{min-height:38px;padding:7px 12px;font-size:14px}.mkx .btn:disabled{opacity:.55}
+.mkx .nty{display:flex;flex-wrap:wrap;gap:8px}.mkx .nty .btn{min-height:44px}.mkx .nty [aria-pressed=true]{background:#d6141a;border-color:#d6141a;color:#fff}.mkx .btn.x-p{background:#d6141a;border-color:#d6141a;color:#fff}.mkx .btn.x-k{background:#141414;color:#fff}.mkx .btn.x-s{min-height:38px;padding:7px 12px;font-size:14px}.mkx .btn:disabled{opacity:.55}
 .mkx .x-acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
 .mkx label.x-f{display:block;margin-top:10px}.mkx label.x-f>span{display:block;font-size:13.5px;color:#55555b;margin-bottom:4px}
 .mkx input.x-i,.mkx textarea.x-i,.mkx select.x-i{width:100%;font:16px var(--ff);padding:11px 12px;border:1px solid #c9c9ce;border-radius:10px;background:#fff;color:#141414}.mkx textarea.x-i{min-height:84px;resize:vertical}
@@ -489,7 +489,8 @@
   async function scrNew() {
     newPh = []; newKey = Array.from(crypto.getRandomValues(new Uint8Array(16)), x => x.toString(16).padStart(2, '0')).join(''); frame('Nová udalosť', '', '<div class="x-ld">Načítavam…</div>'); const d = await api('cals', {}), day = newDay || d.today;
     const hist = d.cals.filter(c => !/^Starý/.test(c.name)).concat(d.cals.filter(c => /^Starý/.test(c.name)));
-    frame('Nová udalosť', '', `<form id="nf" onsubmit="return false"><div class="x-c">${inp('n_title', 'Názov (čas, práca, meno, telefón, adresa)', '', 'placeholder="napr. čistenie, Ján Novák, 0905 123 456"')}
+    frame('Nová udalosť', '', `<form id="nf" onsubmit="return false"><div class="x-c"><div class="x-f"><span>Druh práce</span><div class="nty" role="group" aria-label="Druh práce">${[...Object.entries(TYPE), ['', 'Iné']].map(([k, v]) => `<button type="button" class="btn x-s" data-a="nty" data-k="${k}" aria-pressed="false">${v}</button>`).join('')}</div></div>
+      ${inp('n_title', 'Názov (čas, meno, telefón, adresa)', '', 'placeholder="napr. 8:00, Ján Novák, 0905 123 456"')}
       <div class="g2">${inp('n_day', 'Začiatok', day, 'type="date"')}${inp('n_day2', 'Koniec', day, 'type="date"')}</div><label class="ck"><input type="checkbox" name="n_all" data-a="nall"><span>Celý deň</span></label><div class="g2" id="ntime">${inp('n_from', 'Od', '08:00', 'type="time"')}${inp('n_to', 'Do', '09:00', 'type="time"')}</div>
       ${inp('n_loc', 'Adresa', '')}${area('n_desc', 'Popis', '')}
       <label class="x-f"><span>Kalendár</span><select class="x-i" name="n_cal">${hist.map(c => `<option value="${esc(c.id)}">${esc(c.name)}</option>`).join('')}</select></label></div><div class="x-c" id="nph">${newPhHtml()}</div>
@@ -502,8 +503,9 @@
     $('[name=n_from]').addEventListener('change', e => { if (n1.value !== n2.value) return; const [h, m] = e.target.value.split(':').map(Number), to = $('[name=n_to]'); if (isFinite(h) && to.value <= e.target.value) to.value = String(Math.min(23, h + 1)).padStart(2, '0') + ':' + String(h >= 23 ? 59 : m).padStart(2, '0'); });
   }
   async function newSave(b) {
+    if (!$('.nty [aria-pressed=true]')) { msg('Vyber druh práce.', 'e'); $('.nty').scrollIntoView({ block: 'center' }); return; }
     const f = $('#nf').elements, v = n => f[n].type === 'checkbox' ? f[n].checked : f[n].value.trim(); b.disabled = true; b.classList.add('sav'); b.innerHTML = '<span class="spin" aria-hidden="true"></span>Ukladám…'; msg(newPh.length ? 'Ukladám udalosť a fotky…' : 'Ukladám…', 'i');
-    try { const r = await api('event_new', { key: newKey, photos: newPh, title: v('n_title'), day: v('n_day'), day2: v('n_day2'), allDay: v('n_all'), from: v('n_from'), to: v('n_to'), location: v('n_loc'), description: v('n_desc'), cal: v('n_cal') });
+    try { const r = await api('event_new', { key: newKey, photos: newPh, title: v('n_title'), type: (($('.nty [aria-pressed=true]') || {}).dataset || {}).k || '', day: v('n_day'), day2: v('n_day2'), allDay: v('n_all'), from: v('n_from'), to: v('n_to'), location: v('n_loc'), description: v('n_desc'), cal: v('n_cal') });
       for (const k in PC) delete PC[k]; onClose = () => { newFresh ? newFresh() : window.__calFresh && window.__calFresh(); }; if (!tech && !r.queued && !r.photo_error) toast('Uložené, v Google kalendári bude o chvíľu'); if (r.queued) { msg('Bez internetu – odošle sa samo.', 'i'); setTimeout(() => back(), 1500); } else if (r.photo_error) { newPh = []; $('#nph').remove(); b.remove(); msg(`Udalosť je uložená, ale ${r.photo_error} z fotiek sa nepodarilo nahrať. Pridaj ich v pracovnom liste.`, 'e'); } else back();
     } catch (e) { b.disabled = false; b.classList.remove('sav'); b.textContent = 'Pridať do kalendára'; msg(e.message, 'e'); }
   }
@@ -588,6 +590,7 @@
       if (a === 'mst') { MS = { on: !MS.on, l: [], o: '' }; msDraw(); return; }
       if (a === 'msi') { if (MS.l.length < 5) MS.l.push(b.dataset.k); msDraw(); return; }
       if (a === 'msx') { MS.l.splice(+b.dataset.i, 1); msDraw(); return; }
+      if (a === 'nty') { $$('.nty .btn').forEach(z => z.setAttribute('aria-pressed', z === b)); msg(''); return; }
       if (a === 'acadd') return acPut();
       if (a === 'acdel') { const f = $('[name=x_ac]'), ls = f ? f.value.split('\n').map(q => q.trim()).filter(Boolean) : [], i = +b.dataset.i, nm = ls[i]; if (!nm || !await ask('Vymazať túto klimatizáciu?', nm, 'Vymazať')) return; const k = ls.indexOf(nm, i) === i ? i : ls.indexOf(nm); if (k < 0) return; ls.splice(k, 1); f.value = ls.join('\n'); SH.dirty = true; acMark(); draft(); toast('Vymazané. Nezabudni uložiť pracovný list.'); return; }
       if (a === 'ver') { const id = b.dataset.id; if (SH && SH.dirty) await saveSheet(false, true); if (!root || !stack.length) reset(); return push(scrVer(id)); }
