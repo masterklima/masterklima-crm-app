@@ -299,13 +299,15 @@
       <label class="x-f"><span>Značka, typ a výkon (každá na nový riadok)</span><textarea class="x-i" name="x_ac" rows="2" placeholder="napr. Midea Xtreme Save 3,5 kW">${esc(v)}</textarea></label>
       <div class="g2" style="margin-top:8px"><select class="x-i" name="ac_m" aria-label="Typ zo zoznamu"><option value="">Typ zo zoznamu</option>${ACM.map(o => `<option>${o}</option>`).join('')}</select><select class="x-i" name="ac_k" aria-label="Výkon"><option value="">Výkon</option>${ACK.map(o => `<option value="${o}">${o} kW</option>`).join('')}</select></div><button type="button" class="btn x-s" id="mst" aria-pressed="false" style="margin-top:8px" data-a="mst">Multisplit</button><div id="msb" hidden></div><div><button type="button" class="btn x-p" style="margin-top:12px" data-a="acadd">Pridať</button></div></div>`;
   }
+  /* Pri montáži iba klimatizácie z tejto udalosti; staršie sú na karte zákazníka. */
+  const warrNew = l => l.length ? warr(l) : '<p class="em">Zatiaľ nie je zadaná žiadna klimatizácia.</p>';
   /* Zoznam pri záruke ide hneď podľa poľa „Klimatizácia“ (rovnaké pravidlo ako na serveri). */
   const plusY = (iso, n) => (+iso.slice(0, 4) + n) + iso.slice(4, 10);
   function acLive(ls) {
     const w = $('#acw'), j = SH && SH.d.job, dt = j && j.job_date && String(j.job_date).slice(0, 10); if (!w || !dt) return;
-    if (j.job_type !== 'montaz') return; const was = SH.d.warranty.filter(q => q.isNew), old = SH.d.warranty.filter(q => !q.isNew && q.installed !== dt), nx = (was[0] || {}).next_cleaning;
+    if (j.job_type !== 'montaz') return; const was = SH.d.warranty.filter(q => q.isNew), nx = (was[0] || {}).next_cleaning;
     const sn = was.flatMap(q => q.serials || []), l = ls.slice(0, 8).map((label, i) => { const y = /midea|x-?treme|bre+zele+s|solunar|portasplit|mission/i.test(label) ? 5 : 3; return { label, installed: dt, base: plusY(dt, 2), ext: plusY(dt, y), years: y, isNew: true, serials: i ? [] : sn, next_cleaning: nx }; });
-    w.innerHTML = warr([...l, ...old]);
+    w.innerHTML = warrNew(l);
   }
   /* „Bez pripomienok“ zapíše tento text do poľa pripomienok (je potom aj v protokole) a pole skryje. */
   function prMark() { const f = $('#sf'), t = f && f.elements.customer_complaints, k = f && f.elements.nopr; if (!t || !k) return; const on = /^Bez pripomienok\.?$/.test(t.value.trim()); k.checked = on; t.closest('label').hidden = on; }
@@ -328,7 +330,7 @@
         <label class="ck" style="margin-top:6px"><input type="checkbox" data-a="firm" ${firm ? 'checked' : ''}><span>Faktúra na firmu</span></label>
         <div id="firm" ${firm ? '' : 'hidden'}>${inp('company_name', 'Názov firmy', bv('company_name'))}<div class="g2">${inp('ico', 'IČO', bv('ico'), 'inputmode="numeric"')}${inp('dic', 'DIČ', bv('dic'), 'inputmode="numeric"')}</div>${inp('ic_dph', 'IČ DPH', bv('ic_dph'))}</div></div>
       ${T === 'obhliadka' ? '' : acHtml(d, x)}
-      <div class="x-c"><h3>Klimatizácie a záruka</h3><div id="acw">${warr(d.warranty)}</div>${T === 'obhliadka' || T === 'montaz' ? '' : `<label class="x-f"><span>Ďalšie čistenie</span><select class="x-i" name="x_next_cleaning_months">${[['', 'Bez zmeny'], ['6', 'o 6 mesiacov'], ['12', 'o 12 mesiacov'], ['24', 'o 24 mesiacov']].map(([k, v]) => `<option value="${k}" ${String(x.next_cleaning_months || '') === k ? 'selected' : ''}>${v}</option>`).join('')}</select></label>`}</div>
+      <div class="x-c"><h3>Klimatizácie a záruka</h3><div id="acw">${T === 'montaz' ? warrNew(d.warranty.filter(q => q.isNew)) : warr(d.warranty)}</div>${T === 'obhliadka' || T === 'montaz' ? '' : `<label class="x-f"><span>Ďalšie čistenie</span><select class="x-i" name="x_next_cleaning_months">${[['', 'Bez zmeny'], ['6', 'o 6 mesiacov'], ['12', 'o 12 mesiacov'], ['24', 'o 24 mesiacov']].map(([k, v]) => `<option value="${k}" ${String(x.next_cleaning_months || '') === k ? 'selected' : ''}>${v}</option>`).join('')}</select></label>`}</div>
       <div class="x-c" id="phs">${photosHtml(d)}</div>
       <div class="x-c"><h3>${T === 'montaz' ? 'Protokol o montáži a odovzdaní' : T === 'cistenie' ? 'Protokol o čistení' : T === 'servis' ? 'Servisný protokol' : 'Záznam z obhliadky'}</h3>
       ${T === 'montaz' ? `${matHtml(d, T)}<h4>Skúšky</h4>${ck('vacuum_test_done', 'Vákuová skúška vykonaná', p.vacuum_test_done)}${inp('vacuum_duration', 'Trvanie vákuovania (min)', p.vacuum_duration || vacMin(d.job.job_date), num)}${ck('pressure_test_done', 'Tlaková skúška vykonaná', p.pressure_test_done)}
