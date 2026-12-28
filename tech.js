@@ -476,6 +476,16 @@
         b.disabled = false; b.textContent = 'Odoslať'; } });
   }
 
+  /* ---------- Kto je prihlásený (iba kancelária) ---------- */
+  async function scrUsers() {
+    frame('Kto je prihlásený', '', '<div class="x-ld">Načítavam…</div>');
+    const d = await api('users', {}), now = +new Date(d.now), when = s => { const m = Math.round((now - new Date(s)) / 6e4), k = iso(new Date(s)); return m < 1 ? 'práve teraz' : m < 60 ? `pred ${m} min` : (k === iso(new Date(now)) ? 'dnes' : fd(k)) + ' ' + hm(s); };
+    const on = v => !v.out_at && now - new Date(v.seen_at) < 6 * 6e4;
+    const pill = u => !u.active ? ['Zablokovaný', 'x-r'] : u.devices.some(on) ? ['Práve používa', 'x-ok'] : u.devices.some(v => !v.out_at) ? ['Prihlásený', 'x-w'] : u.devices.length ? ['Odhlásený', ''] : ['Zatiaľ neprihlásený', ''];
+    const last = u => u.devices.length ? +new Date(u.devices[0].seen_at) : 0;
+    frame('Kto je prihlásený', '', d.users.sort((a, b) => last(b) - last(a)).map(u => { const p = pill(u); return `<div class="x-c"><div style="display:flex;gap:8px;justify-content:space-between"><b>${esc(u.name || u.email)}</b><span class="x-pill ${p[1]}" style="flex:none;align-self:flex-start">${p[0]}</span></div><p class="mu hid">${esc(u.email)} · ${u.role === 'technician' ? 'technik' : 'kancelária'}${u.team ? ' · ' + esc(u.team) : ''}</p>${u.devices.map(v => `<p style="margin-top:8px">${esc(v.device)}<br><span class="mu">${v.out_at ? 'Odhlásený ' + when(v.out_at) : 'Naposledy ' + when(v.seen_at)}${v.version ? ' · verzia ' + esc(v.version) : ''}</span></p>`).join('')}</div>`; }).join('') + '<div class="x-acts"><button type="button" class="btn" data-a="retry">Obnoviť zoznam</button></div>');
+  }
+
   /* ---------- Čo chýba v sklade ---------- */
   let STE = null, STD = null; // práve upravovaná položka (iba administrátor) a posledný zoznam
   const stEdit = s => `<form class="x-li" id="ste" onsubmit="return false">${inp('se_item', 'Čo chýba?', s.item)}<div class="g2">${inp('se_qty', 'Koľko?', s.qty)}${inp('se_note', 'Poznámka', s.note)}</div><label class="x-f"><span>Stav</span><select class="x-i" name="se_status">${['open', 'ordered', 'done', 'cancelled'].map(k => `<option value="${k}" ${s.status === k ? 'selected' : ''}>${SR[k]}</option>`).join('')}</select></label><p class="mu">${fd(s.created_at)} · ${esc(s.who || '')}</p><div class="x-acts"><button type="button" class="btn x-p" data-a="stsave" data-id="${s.id}" style="flex:1">Uložiť</button><button type="button" class="btn" data-a="stx">Späť bez uloženia</button></div></form>`;
@@ -682,6 +692,7 @@ const add = e => { e.stopPropagation(); const s = document.querySelector('.mc-d.
     newEvent(day, fresh) { newDay = day || null; newFresh = fresh; reset(); return push(scrNew); },
     openJob(id, close) { reset(close); return push(scrSheet(() => api('sheet', { job_id: id }))); },
     openProblem,
+    openUsers() { reset(); return push(scrUsers); },
     openStock(close) { reset(close); return push(scrStock); },
     /** Vyplnený list a fotky do detailu udalosti v kancelárskom kalendári. */
     evExtras: el => evExtras(el),
