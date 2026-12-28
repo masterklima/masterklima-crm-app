@@ -557,7 +557,7 @@
     try { const r = await api('event_save', { ...at, o: c.raw, v: Object.fromEntries(Object.entries(edVals()).map(([k, x]) => [k, String(x) === String(c.o[k]) ? c.raw[k] : x])) }); delete ED[c.key]; for (const k in PC) delete PC[k]; onClose = c.fresh; toast(r.queued ? 'Bez internetu – odošle sa samo.' : c.d.own ? 'Uložené' : 'Uložené, v Google kalendári bude do minúty'); back(); }
     catch (e) { b.disabled = false; b.classList.remove('sav'); b.textContent = 'Uložiť zmeny'; msg(e.message, 'e'); }
   }
-  async function scrMe() { frame('Účet', '', `<div class="x-c"><p style="font-weight:700">${esc(me.name || '')}</p><p class="mu">${esc(me.email)}</p><p style="margin-top:10px">V kalendári vidíš svoj tím, najviac 10 dní dozadu. Ceny sú viditeľné pri práci zo včera, dneška a najbližších 2 dní.</p><div class="x-acts"><button type="button" class="btn" data-a="reload">Obnoviť aplikáciu</button>${asTeam ? '<a class="btn" href="./">Späť do kancelárie</a>' : ""}<button type="button" class="btn" data-a="logout">Odhlásiť sa</button></div></div>`); }
+  async function scrMe() { frame('Účet', '', `<div class="x-c"><p style="font-weight:700">${esc(me.name || '')}</p><p class="mu">${esc(me.email)}</p><h4 id="thL">Vzhľad</h4><div class="nty" role="group" aria-labelledby="thL">${[['light', 'Svetlý'], ['dark', 'Tmavý'], ['auto', 'Podľa telefónu']].map(([k, n]) => `<button type="button" class="btn" data-a="theme" data-v="${k}" aria-pressed="${(window.__mkTheme ? window.__mkTheme() : 'light') === k}">${n}</button>`).join('')}</div><div class="x-acts"><button type="button" class="btn" data-a="reload">Obnoviť aplikáciu</button>${asTeam ? '<a class="btn" href="./">Späť do kancelárie</a>' : ""}<button type="button" class="btn" data-a="logout">Odhlásiť sa</button></div></div>`); }
 
   /* ---------- Kliknutia ---------- */
   async function onClick(e) {
@@ -607,6 +607,7 @@
       if (a === 'sted' || a === 'stx') { STE = a === 'sted' ? b.dataset.id : null; stShow(STD); if (STE) $('#ste').scrollIntoView({ block: 'nearest' }); return; }
       if (a === 'stsave') { const f = $('#ste').elements; const d = await api('stock', { op: 'edit', id: b.dataset.id, item: f.se_item.value, qty: f.se_qty.value, note: f.se_note.value, status: f.se_status.value }); if (d.items) { STE = null; stShow(d); msg('Uložené.'); } else { STE = null; stShow(STD); msg('Bez internetu – odošle sa samo.', 'i'); } return; }
       if (a === 'stst') { const d = await api('stock', { op: 'status', id: b.dataset.id, status: b.dataset.s }); if (d.items) stShow(d); return; }
+      if (a === 'theme') { window.__mkSetTheme && window.__mkSetTheme(b.dataset.v); b.parentNode.querySelectorAll('[data-a=theme]').forEach(x => x.setAttribute('aria-pressed', x === b)); return; }
       if (a === 'reload') { window.__mkReload && window.__mkReload(); return; }
       if (a === 'logout') { if (window.__mkLogout) await window.__mkLogout(); return; }
     } catch (err) { msg(err.message, 'e'); }
