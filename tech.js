@@ -163,7 +163,7 @@
   /* ---------- Poznámky a fotky priamo pri udalosti v kalendári ---------- */
   const NOTES = {}; // rozpísaný text prežije prekreslenie panela
   async function evExtras(el) {
-    if (el.dataset.on) return; el.dataset.on = '1'; style(); { const row = !tech && !root && el.closest('.mc-ev'); if (row) return evOpen(row, el); } el.addEventListener('click', e => e.stopPropagation());
+    if (el.dataset.on) return; el.dataset.on = '1'; style(); { const row = !tech && !root && el.closest('.mc-ev'), g = evGo; if (row && g && Date.now() - g.t < 700 && (g.at < 0 || rowAt(row) === g.at)) { evGo = null; return evOpen(row, el); } } el.addEventListener('click', e => e.stopPropagation());
     const key = el.dataset.id, q = { cal: el.dataset.cal, id: key };
     el.innerHTML = '<label class="mkn"><textarea rows="2" placeholder="Napíš poznámku…" aria-label="Poznámky"></textarea></label><div class="mkn-b" hidden><button type="button">Uložiť poznámku</button><small></small></div><div class="mkn-p"></div><div class="mkn-a"><label>Odfotiť<input type="file" accept="image/*" capture="environment" hidden></label><label>Pridať z galérie<input type="file" accept="image/*" multiple hidden></label><small role="status"></small></div>';
     const ta = el.querySelector('textarea'), bar = el.querySelector('.mkn-b'), bt = bar.querySelector('button'), sm = bar.querySelector('small'), ph = el.querySelector('.mkn-p'); let saved = '';
@@ -190,7 +190,7 @@
   let CPC = null; const SURV = /(obhliad|felm[ée]r|ohliad|prehliad)/i, CPX = [['mat', 'Inštalačný materiál navyše', 'm'], ['pri', 'Prieraz steny navyše', 'ks'], ['pump', 'Kondenzové čerpadlo', 'ks'], ['dra', 'Drážkovanie', 'm'], ['kon', 'Dlhá konzola', 'ks'], ['roz', 'Rozprašovač kondenzátu', 'ks']];
   const cNum = v => { const n = parseFloat(String(v ?? '').replace(',', '.')); return isFinite(n) ? n : 0; }, eu = n => Math.round(n).toLocaleString('sk-SK') + ' €';
   async function cpPanel(el, q) {
-    const tx = el.closest('.evp') ? EVP.t + (EVP.e.calendarId === 'sajat-tamas' ? ' obhliadka' : '') : (window.raw && window.raw.title) || ''; if (!SURV.test(tx)) return;
+    const row = el.closest('.mc-ev'), tx = el.closest('.evp') ? EVP.t + (EVP.e.calendarId === 'sajat-tamas' ? ' obhliadka' : '') : row ? (row.querySelector('.t') || {}).textContent + ' ' + (row.querySelector('.x') || {}).textContent + (q.cal === 'sajat-tamas' ? ' obhliadka' : '') : (window.raw && window.raw.title) || ''; if (!SURV.test(tx)) return;
     const o = document.createElement('div'); o.className = 'cpq'; o.innerHTML = '<details><summary>Cenová ponuka<em></em></summary><div class="qbo"><p>Načítavam…</p></div></details>'; el.appendChild(o);
     const dt = o.querySelector('details'), body = o.querySelector('.qbo'), em = o.querySelector('em'); let S = null, V = null, tm = 0, poll = 0, bt = 0;
     const pill = () => { em.textContent = !S ? '' : { queued: 'pripravuje sa', row: 'pripravuje sa', done: 'koncept je v Gmaile', error: 'treba pozrieť' }[S.status] || ''; em.className = S ? S.status : ''; };
@@ -228,11 +228,12 @@
     load().catch(() => {});
   }
   /* ---------- Udalosť na celú obrazovku ako v Business Calendar (iba kancelária) ---------- */
-  let EVP = null, evCh = false;
+  let EVP = null, evCh = false, evGo = null, evKeep = false, evPass = false;
+  const rowAt = r => [...document.querySelectorAll('.mc-ev')].indexOf(r), rowOf = id => [...document.querySelectorAll('.mc-ev.open')].find(r => { const x = r.querySelector(':scope > .ex'); return x && x.dataset.id === id; });
   const SV = d => `<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg>`;
   const lnk = t => link(t).replace(/(?:\+421|00421|0)[ \/-]?9\d\d[ \/-]?\d{3}[ \/-]?\d{3}(?!\d)/g, m => `<a href="tel:+421${m.replace(/\D/g, '').slice(-9)}">${m}</a>`);
   // riadok v kalendári zostane pod stránkou otvorený a pri návrate sa zbalí
-  const evShut = f => { const k = document.querySelector('.kd [data-kdclose]'), o = document.querySelector('.mc-ev.open > .ex'); if (k) k.click(); else if (o) o.parentNode.click(); if ((f || shCh || evCh) && window.__calFresh) { for (const k in PC) delete PC[k]; window.__calFresh(); } };
+  const evShut = f => { const k = document.querySelector('.kd [data-kdclose]'), o = EVP && !evKeep && rowOf(EVP.e.id); evPass = true; try { if (k) k.click(); else if (o) o.click(); } finally { evPass = false; } if ((f || shCh || evCh) && window.__calFresh) { for (const k in PC) delete PC[k]; window.__calFresh(); } };
   function evOpen(row, el) {
     const l = Object.values((window.__mkEvs || {})[el.dataset.id] || {}), hd = row.closest('.ag-l'), ht = hd && hd.previousElementSibling ? hd.previousElementSibling.textContent : '', sd = (document.querySelector('.mc-d.sel') || { dataset: {} }).dataset.mday;
     const e = l.length < 2 ? l[0] : l.find(x => { const d = new Date(x.start); return hd ? ht.includes(d.toLocaleDateString('sk-SK', { year: 'numeric', month: 'long', day: 'numeric' })) : iso(d) === sd; }) || l[0];
@@ -266,7 +267,7 @@
   async function evAct(a, b, ev) {
     const { e, d } = EVP; if (ev.target.closest('a')) return;
     if (a === 'evs') return push(scrSheet(() => api('open', { cal: e.calendarId, id: e.id })));
-    if (a === 'evk') { onClose = () => { const q = document.querySelector('.mc-ev.open [data-mcode],.mc-ev.open [data-kcode]'); q ? q.click() : evShut(); }; return back(); }
+    if (a === 'evk') { onClose = () => { const w = rowOf(e.id), q = w && w.querySelector('[data-mcode],[data-kcode]'); q ? q.click() : evShut(); }; return back(); }
     if (a === 'evx' && b.tagName !== 'BUTTON' && String(getSelection())) return; // označovanie textu nie je ťuknutie
     if (d && d.why) return toast(d.why, 1);
     if (a === 'evx' || (d && d.serial && !d.own)) { if (a === 'evd') toast('Pri opakovanej udalosti vyber, či mažeš jeden deň alebo celú sériu.'); return push(scrEdit(e, null, () => evShut(true))); }
@@ -275,7 +276,16 @@
     onClose = () => evShut(true); toast('Udalosť je zmazaná'); back();
   }
   // volá sa ako úplne prvé pri každom ťuknutí (app.js); true = kalendár už ťuknutie nerieši
-  window.__mkEvClick = e => { const c = e.target.closest && e.target.closest('.cpq'); if (!c) return false; if (c.__clk) c.__clk(e); return true; };
+  // ťuknutie na udalosť = celá stránka; šípka vpravo ju iba rozbalí v zozname (poznámka, fotky, ponuka, tlačidlá)
+  window.__mkEvClick = e => {
+    const T = e.target; if (!T.closest) return false; const c = T.closest('.cpq'); if (c) { if (c.__clk) c.__clk(e); return true; }
+    if (tech || evPass) return false; if (T.closest('.dv-e,.dv-ad')) { evKeep = false; evGo = { t: Date.now(), at: -1 }; return false; }
+    const row = T.closest('.mc-ev[data-mev],.mc-ev[data-kev]'); if (!row || root || T.closest('button,a,input,textarea,label,.ex,.lk') || String(getSelection())) return false;
+    const b = row.getBoundingClientRect(), x = row.querySelector(':scope > .ex'); evGo = null;
+    if (e.clientX > b.right - 50 && e.clientY < b.top + 56) return false;
+    if (x) { evKeep = true; evOpen(row, x); return true; }
+    evKeep = false; evGo = { t: Date.now(), at: rowAt(row) }; return false;
+  };
   /** Staršia fotka má v CRM iba malý náhľad; veľká sa vyžiada z Drive. */
   const BIG = {};
   async function bigPhoto(im) {
