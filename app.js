@@ -84,6 +84,15 @@
     } catch (e) { throw new Error('Nie je pripojenie na internet.'); }
   }
   const J = x => (typeof x === 'string' ? JSON.parse(x) : x);
+  // E-maily zo schránky info@ (samostatný Apps Script, iba čítanie, iba pre účet info@). Zákazníka priradí CRM podľa adresy.
+  async function mailApi(body){
+    if (!C.mailApi) return notAvail('Pošta');
+    let d; try { d = await (await fetch(C.mailApi, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(Object.assign({ token: await needToken() }, body)) })).json(); }
+    catch (e) { return JSON.stringify({ error: navigator.onLine ? 'E-maily sa nepodarilo načítať, skús znova.' : 'Nie je pripojenie na internet.' }); }
+    const l = d.threads || (d.emails ? [d] : []), em = [...new Set(l.flatMap(x => x.emails || []))].slice(0, 60);
+    if (em.length) try { const m = J(await post('crm-lists', { action: 'match_emails', emails: em })).map || {}; l.forEach(x => { const k = (x.emails || []).find(a => m[a]); if (k) x.customer = m[k]; }); } catch {}
+    return JSON.stringify(d);
+  }
   const notAvail = what => JSON.stringify({ error: what + ' – v aplikácii zatiaľ nie je dostupné.' });
 
   // Apps Script függvénynév → szerverhívás. read: offline-tárolható olvasás; write: net nélkül sorba kerül.
@@ -109,7 +118,6 @@
     return { fn: 'crm-tech', body: b, read: ro, write: wr, key: ro ? (a === 'open' ? 'tsheet-ev:' + b.id : a === 'sheet' ? 'tsheet:' + b.job_id : 'tech:' + JSON.stringify(b)) : undefined }; };
   MAP.crmDocGenerate = id => ({ fn: 'crm-docs', body: { action: 'generate', job_id: id } });
   MAP.crmDocUrl = json => ({ fn: 'crm-docs', body: Object.assign(J(json), { action: 'doc_url' }) });
-  const NOT_YET = { crmMailList: 'Pošta', crmMailThread: 'Pošta' };
 
   // farba kalendára ako v Google (samotná udalosť môže mať vlastnú farbu, tá platí iba pre ňu)
   // blok poznámok z popisu neukazujeme dvakrát (v paneli má vlastné pole)
@@ -135,8 +143,9 @@
   async function call(name, args){
     if (name === 'crmThumbs' || name === 'crmPhoto') return photoApi({ action: name === 'crmThumbs' ? 'thumbs' : 'full', ids: name === 'crmThumbs' ? J(args[0]) : [args[0]] });
     if (name === 'crmTicketPhoto') return photoApi({ action: 'ticket', ticket: args[0] });
-    if (name === 'crmMailApi') return photoApi(J(args[0]));
-    if (NOT_YET[name]) return notAvail(NOT_YET[name]);
+    if (name === 'crmMailApi') return mailApi(J(args[0]));
+    if (name === 'crmMailList') return mailApi(Object.assign({ action: 'mail_list' }, J(args[0])));
+    if (name === 'crmMailThread') return mailApi({ action: 'mail_thread', id: args[0] });
     const m = MAP[name]; if (!m) return JSON.stringify({ error: 'Neznáma operácia: ' + name });
     const c = m(...args), key = c.key || (name + ':' + JSON.stringify(args));
     if (c.write && !navigator.onLine) return queueWrite(c);
@@ -280,7 +289,7 @@
     };
   }
   /* ---------- Nová verzia + odhlásenie ---------- */
-  const VER = window.__mkVer = '2026-12-29.78';
+  const VER = window.__mkVer = '2026-12-29.79';
   async function checkVersion(force){
     try { const v = (await (await fetch('version.json?' + Date.now(), { cache: 'no-store' })).json()).v; if (v === VER) return false;
       let b = document.getElementById('mkVer'); if (!b){ b = document.createElement('button'); b.id = 'mkVer'; b.type = 'button'; b.textContent = 'Nová verzia – ťukni a obnov'; b.style.cssText = 'position:fixed;left:50%;transform:translateX(-50%);top:calc(8px + env(safe-area-inset-top));z-index:9998;background:#17683a;color:#fff;border:0;border-radius:24px;padding:12px 18px;font:600 15px Inter,system-ui,sans-serif;box-shadow:0 4px 14px #0005;cursor:pointer'; b.onclick = window.__mkReload; document.body.appendChild(b); } return true;
