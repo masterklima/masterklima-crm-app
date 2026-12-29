@@ -230,12 +230,12 @@
     const first = load(true).then(() => true, () => false); // načíta sa hneď s udalosťou, aby sa ponuka otvorila bez čakania
   }
   /* ---------- Udalosť na celú obrazovku ako v Business Calendar (iba kancelária) ---------- */
-  let EVP = null, evCh = false, evGo = null, evKeep = false, evPass = false;
+  let EVP = null, evCh = false, evGo = null, evKeep = false, evPass = false, evCard = false;
   const rowAt = r => [...document.querySelectorAll('.mc-ev')].indexOf(r), rowOf = id => [...document.querySelectorAll('.mc-ev.open')].find(r => { const x = r.querySelector(':scope > .ex'); return x && x.dataset.id === id; });
   const SV = d => `<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg>`;
   const lnk = t => link(t).replace(/(?:\+421|00421|0)[ \/-]?9\d\d[ \/-]?\d{3}[ \/-]?\d{3}(?!\d)/g, m => `<a href="tel:+421${m.replace(/\D/g, '').slice(-9)}">${m}</a>`);
   // riadok v kalendári zostane pod stránkou otvorený a pri návrate sa zbalí
-  const evShut = f => { const k = document.querySelector('.kd [data-kdclose]'), o = EVP && !evKeep && rowOf(EVP.e.id); evPass = true; try { if (k) k.click(); else if (o) o.click(); } finally { evPass = false; } if ((f || shCh || evCh) && window.__calFresh) { for (const k in PC) delete PC[k]; window.__calFresh(); } };
+  const evShut = f => { if (evCard) { evCard = false; for (const k in PC) delete PC[k]; return; } const k = document.querySelector('.kd [data-kdclose]'), o = EVP && !evKeep && rowOf(EVP.e.id); evPass = true; try { if (k) k.click(); else if (o) o.click(); } finally { evPass = false; } if ((f || shCh || evCh) && window.__calFresh) { for (const k in PC) delete PC[k]; window.__calFresh(); } };
   function evOpen(row, el) {
     const l = Object.values((window.__mkEvs || {})[el.dataset.id] || {}), hd = row.closest('.ag-l'), ht = hd && hd.previousElementSibling ? hd.previousElementSibling.textContent : '', sd = (document.querySelector('.mc-d.sel') || { dataset: {} }).dataset.mday;
     const e = l.length < 2 ? l[0] : l.find(x => { const d = new Date(x.start); return hd ? ht.includes(d.toLocaleDateString('sk-SK', { year: 'numeric', month: 'long', day: 'numeric' })) : iso(d) === sd; }) || l[0];
@@ -268,11 +268,12 @@
         if (tm && d.kind === 'obhliadka' && await ask('Je to už montáž?', 'V názve sa „obhliadka“ prepíše na „montáž“.', 'Áno, montáž')) try { await api('event_kind', { cal: v, id: d.id, start: d.start, kind: 'montaz' }); toast('Zmenené na Montáž'); } catch (er) { toast(er.message, 1); }
       }); });
     try { const d = await api('event_get', { cal: e.calendarId, id: e.id, start: e.start }); if (EVP !== me || !$('#evi')) return; EVP.d = d; e.start = d.start; if (d.color) e.color = d.color; paint(d); if (d.pending) msg('Posledná zmena čaká na zápis do Google kalendára.', 'i'); }
-    catch (x) { if (EVP !== me || !$('#evi')) return; if (/nenašla/.test(x.message)) return back(); msg(x.message, 'e'); }
+    catch (x) { if (EVP !== me || !$('#evi')) return; if (/nenašla/.test(x.message)) { if (!e.hist) return back(); stack[stack.length - 1] = scrHist(e.hist, e.jid); return draw(); } msg(x.message, 'e'); }
   };
   async function evAct(a, b, ev) {
     const { e, d } = EVP; if (ev.target.closest('a')) return;
     if (a === 'evs') return push(scrSheet(() => api('open', { cal: e.calendarId, id: e.id })));
+    if (a === 'evk' && evCard) return back();
     if (a === 'evk') { onClose = () => { const w = rowOf(e.id), q = w && w.querySelector('[data-mcode],[data-kcode]'); q ? q.click() : evShut(); }; return back(); }
     if (a === 'evx' && b.tagName !== 'BUTTON' && String(getSelection())) return; // označovanie textu nie je ťuknutie
     if (d && d.why) return toast(d.why, 1);
@@ -281,11 +282,28 @@
     b.disabled = true; try { await api('event_del', { cal: e.calendarId, id: e.id, start: e.start }); } catch (x) { b.disabled = false; return msg(x.message, 'e'); }
     onClose = () => evShut(true); toast('Udalosť je zmazaná'); back();
   }
+  /* História na karte zákazníka: ťuknutie na udalosť alebo prácu ukáže všetko o nej (odpoveď karty uloží app.js do __mkCard) */
+  function histMark() {
+    const d = window.__mkCard; if (tech || !d) return; const l = document.querySelectorAll('.ccard ol.tl > li:not([data-h])'); if (!l.length) return;
+    const dm = x => { const [y, m, q] = (/^\d{4}-\d\d-\d\d$/.test(x) ? x : iso(new Date(x))).split('-'); return `${+q}.${+m}.${y}`; }, same = (li, x) => ((li.querySelector('time') || {}).textContent || '').replace(/\s/g, '').replace(/\b0/g, '') === dm(x);
+    const sq = v => String(v || '').replace(/\s+/g, ' ').trim(), used = new Set();
+    const all = [...(d.jobs || []).map(j => ({ k: 'j' + j.id, at: j.job_date, s: (j.calendar_title_raw || j.work_description || '').slice(0, 160), job: j })), ...(d.calendar || []).map(c => ({ k: 'c' + c.event_id + c.start_at, at: c.start_at, s: c.title, cal: c }))];
+    l.forEach(li => { li.dataset.h = ''; const s = sq((li.querySelector('small') || {}).textContent), h = all.find(x => x.at && !used.has(x.k) && sq(x.s) === s && same(li, x.at)); if (h) { used.add(h.k); li.dataset.h = h.k; li.__h = h; li.tabIndex = 0; li.setAttribute('role', 'button'); } });
+  }
+  function histOpen(h) {
+    const j = h.job, c = h.cal, ev = { id: c ? c.event_id : j.calendar_event_id, cal: c ? c.calendar_id : j.calendar_id, day: c ? iso(new Date(c.start_at)) : j.job_date, start: c ? c.start_at : null, allDay: !c || c.all_day, title: (c ? c.title : j.calendar_title_raw || j.work_description) || TYPE[j.job_type] || 'Práca', description: c ? '' : j.calendar_description_raw || '', location: (c && c.location) || '', team: c ? c.calendar_name : (j.teams || {}).name || '' };
+    shCh = evCh = false; evCard = true; reset(() => { evCard = false; });
+    return push(ev.id && ev.cal ? scrEv({ id: ev.id, calendarId: ev.cal, title: ev.title, description: ev.description, location: ev.location, start: ev.start, allDay: false, team: ev.team, hist: ev, jid: j && j.id }) : scrHist(ev, j && j.id));
+  }
+  // staršia práca, ktorá už v kalendári CRM nie je: celý uložený text, vyplnený list a fotky
+  const scrHist = (ev, jid) => async () => { if (!jid) return scrEvent(ev)(); EV = ev; let s = null; frame(fd(ev.day), ev.team, '<div class="x-ld">Načítavam…</div>'); try { s = await api('sheet', { job_id: jid }); } catch (e) { msg(e.message, 'e'); } if (EV !== ev) return; EVS = s;
+    const t = plain(ev.title), ds = plain(ev.description), ph = phones(t + '\n' + ds), mp = mapIn(t + ' ' + ds); frame(fd(ev.day), ev.team, `<div class="x-c"><p class="hid" style="font-weight:600;font-size:17px">${lnk(t)}</p>${ds ? `<p class="hid" style="margin-top:10px">${lnk(ds)}</p>` : ''}<div class="x-acts">${ph.map(p => `<a class="btn" href="tel:${p}">Zavolať ${telF(p)}</a>`).join('')}${mp ? `<a class="btn" href="${esc(mp)}" target="_blank" rel="noopener">Navigovať</a>` : ''}<button type="button" class="btn" data-a="opensheet">Pracovný list</button></div></div><div id="flled">${s && s.job ? filled(s) : ''}</div>`); };
   // volá sa ako úplne prvé pri každom ťuknutí (app.js); true = kalendár už ťuknutie nerieši
   // ťuknutie na udalosť = celá stránka; šípka vpravo ju iba rozbalí v zozname (poznámka, fotky, ponuka, tlačidlá)
   window.__mkEvClick = e => {
     const T = e.target; if (!T.closest) return false; const c = T.closest('.cpq'); if (c) { if (c.__clk) c.__clk(e); return true; }
-    if (tech || evPass) return false; if (T.closest('.dv-e,.dv-ad')) { evKeep = false; evGo = { t: Date.now(), at: -1 }; return false; }
+    if (tech || evPass) return false; { const li = !root && T.closest('.ccard ol.tl > li'); if (li && li.__h && !T.closest('a,button') && !String(getSelection())) { histOpen(li.__h); return true; } }
+    if (T.closest('.dv-e,.dv-ad')) { evKeep = false; evGo = { t: Date.now(), at: -1 }; return false; }
     const row = T.closest('.mc-ev[data-mev],.mc-ev[data-kev]'); if (!row || root || T.closest('button,a,input,textarea,label,.ex,.lk') || String(getSelection())) return false;
     const b = row.getBoundingClientRect(), x = row.querySelector(':scope > .ex'); evGo = null;
     if (e.clientX > b.right - 50 && e.clientY < b.top + 56) return false;
@@ -316,8 +334,8 @@
     o.addEventListener('click', e => { e.stopPropagation(); const ed = e.target.closest('[data-ed]'); if (ed) { if (!ed.disabled) editPhoto(ed, o.querySelector('img'), to, r => { o.remove(); after(r); }); return; } const n = e.target.closest('[data-n]'); if (n) { i = (i + +n.dataset.n + l.length) % l.length; show(); } else o.remove(); }); show(); document.body.appendChild(o);
   }
   // panel udalosti kreslí modul CRM; keď sa v ňom objaví miesto .ex, doplníme poznámky a fotky
-  addEventListener('DOMContentLoaded', () => new MutationObserver(() => document.querySelectorAll('.ex[data-id]:not([data-on])').forEach(evExtras)).observe(document.documentElement, { childList: true, subtree: true }));
-  if (document.readyState !== 'loading') new MutationObserver(() => document.querySelectorAll('.ex[data-id]:not([data-on])').forEach(evExtras)).observe(document.documentElement, { childList: true, subtree: true });
+  addEventListener('DOMContentLoaded', () => new MutationObserver(() => { document.querySelectorAll('.ex[data-id]:not([data-on])').forEach(evExtras); histMark(); }).observe(document.documentElement, { childList: true, subtree: true }));
+  if (document.readyState !== 'loading') new MutationObserver(() => { document.querySelectorAll('.ex[data-id]:not([data-on])').forEach(evExtras); histMark(); }).observe(document.documentElement, { childList: true, subtree: true });
   const calPh = s => (s.cal_photos || []).length ? `<div class="x-c"><h3>Fotky z kalendára (${s.cal_photos.length})</h3><div class="th">${s.cal_photos.map(f => `<span><img loading="lazy" src="${esc(f.url)}"${bigA(f)}${s.job && !s.no ? ` data-ej="${esc(s.job.id)}"` : ''} data-a="full" alt="${esc(f.title || 'Fotka z kalendára')}"></span>`).join('')}</div></div>` : '';
 
   /* ---------- Pracovný list ---------- */
