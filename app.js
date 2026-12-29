@@ -222,10 +222,11 @@
     catch (e) { const hit = await cacheGet('ui'); if (!hit) { document.getElementById('mkMsg').textContent = e.message; showLogin(); return; } html = hit.v; offlineBadge(true); }
     if (isTech && !/name="crm-role"/.test(html)) html = html.replace('<head>', '<head><meta name="crm-role" content="technician">');
     if (!isTech) html = html.replace('<meta name="crm-role" content="technician">', '');
+    if (!isTech) html = html.replace("window.__go('dash'); else loadStats", "window.__go('cal'); else loadStats"); // kancelária: prvý je kalendár
     window.__mkRunner = makeRunner;
     const th = theme(); if (th !== 'auto') html = html.replace(/<html/i, '<html data-theme="' + th + '"');
     const gis = window.google && window.google.accounts;
-    const inject = `<script>${shimSrc}<\/script><link rel="manifest" href="manifest.webmanifest"><meta name="theme-color" content="#111111"><link rel="apple-touch-icon" href="icon-192.png"><script src="tech.js" defer><\/script><style>${THEME_CSS}</style>`;
+    const inject = `<script>${shimSrc}<\/script><link rel="manifest" href="manifest.webmanifest"><meta name="theme-color" content="#111111"><link rel="apple-touch-icon" href="icon-192.png"><script src="tech.js" defer><\/script><style>${THEME_CSS}${isTech ? '' : CALBAR_CSS}</style>`;
     html = html.replace(/<head>/i, '<head>' + inject);
     document.open(); document.write(html); document.close();
     if (gis) window.google.accounts = gis;      // a belépés a felület alatt is megmarad
@@ -234,7 +235,7 @@
     prefetch();
     while (!window.MKTech || !document.querySelector('main')) await new Promise(r => setTimeout(r, 30));
     if (isTech) window.MKTech.startTech(as ? Object.assign({}, me, { name: 'Náhľad technika – ' + as }) : me, as);
-    userMenu(me, as); watchVersion(); if (!isTech) watchHealth();
+    userMenu(me, as); watchVersion(); if (!isTech) { watchHealth(); calHome(); }
     const oe = window.onerror; window.onerror = (m, ...a) => /ResizeObserver/.test(String(m)) ? true : oe ? oe(m, ...a) : false; // neškodné hlásenie prehliadača neukazujeme
   }
   /* ---------- Upozornenia pre kanceláriu: keď sa niečo na pozadí pokazí, ukáže sa hore červený pás ---------- */
@@ -256,14 +257,35 @@
     + `html .mc-d .e{font:400 13px/1.32 "Roboto Condensed",sans-serif-condensed,"Arial Narrow",sans-serif}html .mc-d .n{padding:0 1px}html .mc-d .more{all:unset;font:600 11px Inter,sans-serif;color:var(--mute);padding-left:2px}@media(max-width:899px){html .mc-d{padding:2px 0 4px 2px}}@media(min-width:900px){html .mc-d .e{font-size:14px}}`
     + '.mc-mode [data-mview=week]{order:1}.mc-mode [data-mview=day]{order:2}.mc-mode .kq{order:3}header h1 .mkLogo{display:block;height:44px;width:auto}'
     + `html[data-theme=light] .mc-d.today{background:#fff6c8!important}html[data-theme=dark] .mc-d.today{background:#3a3417!important}html[data-theme=light] .mc-d .e${LT}@media (prefers-color-scheme:light){html:not([data-theme]) .mc-d .e${LT}}`;
+  /* ---------- Kancelária na telefóne: prepínače kalendárov dole ako v Business Calendar ---------- */
+  const CB = 'main .chips:has([data-mteam],[data-kteam],[data-team])', CBB = 'body.cal:not(.detail):has(main .chips [data-mteam],main .chips [data-kteam],main .chips [data-team])';
+  const CALBAR_CSS = `@media(max-width:899px){${CBB} nav.bottom{padding-top:48px;border-top:0;z-index:5}${CBB} .mc-fab{bottom:calc(122px + env(safe-area-inset-bottom))}body.shell.cal main{padding-bottom:146px}body.mc-on.cal main{padding-bottom:0}${CBB} .mc-panel:not(.pop),${CBB} .kd{padding-bottom:calc(118px + env(safe-area-inset-bottom))}`
+    + `${CB}{position:fixed;left:0;right:0;bottom:calc(58px + env(safe-area-inset-bottom));height:48px;z-index:6;margin:0;padding:0 2px;gap:4px;display:flex;flex-wrap:nowrap;align-items:stretch;overflow-x:auto;scrollbar-width:none;background:#000;border-bottom:1px solid #2c2c2c}`
+    + `${CB}::-webkit-scrollbar{display:none}${CB} .chip{position:relative;flex:1 0 calc(25% - 5px);min-width:86px;max-width:none;min-height:0;height:47px;padding:0 6px 7px;border:0;border-radius:0;background:none;color:#fff;font:400 15px "Roboto Condensed",Inter,system-ui,sans-serif;display:block;text-align:center;white-space:nowrap;overflow:hidden;opacity:1}`
+    + `${CB} .chip[aria-pressed=false]{color:#8b8b8b}${CB} .chip i{position:absolute;left:0;right:0;bottom:0;width:auto;height:7px;border-radius:0}${CB} .chip[aria-pressed=false] i{height:2px}${CB} .chip:focus-visible{outline:2px solid #7db4ff;outline-offset:-3px}${CB} .mc-up{color:#8b8b8b;align-self:center;padding:0 10px}}`;
+  function calHome(){
+    // vypnuté kalendáre si telefón pamätá
+    let off = []; try { off = JSON.parse(localStorage.getItem('mkCalOff') || '[]'); } catch {}
+    const nm = b => b.dataset.mteam || b.dataset.kteam || b.dataset.team, Q = 'main .chips [data-mteam],main .chips [data-kteam],main .chips [data-team]', done = new Set();
+    document.addEventListener('click', e => { const b = e.isTrusted && e.target.closest && e.target.closest(Q); if (!b) return; const n = nm(b); done.add(n); off = off.filter(x => x !== n); if (b.getAttribute('aria-pressed') === 'true') off.push(n); try { localStorage.setItem('mkCalOff', JSON.stringify(off)); } catch {} }, true);
+    const apply = () => { const b = [...document.querySelectorAll(Q)].find(b => off.includes(nm(b)) && !done.has(nm(b))); if (!b) return; done.add(nm(b)); if (b.getAttribute('aria-pressed') === 'true') b.click(); apply(); };
+    new MutationObserver(apply).observe(document.querySelector('main'), { childList: true, subtree: true }); apply();
+    // Späť v telefóne: domovom je kalendár, z neho sa aplikácia zavrie
+    const go = window.__go; if (!go) return;
+    window.__go = k => go(k === 'dash' && window.event && window.event.type === 'popstate' ? 'cal' : k);
+    window.__mkHome = () => {
+      if (window.__lbSkip || window.__cur !== 'cal' || document.querySelector('.ef') || document.body.classList.contains('detail')) return false;
+      const x = document.querySelector('.mc-panel [data-mclose]'); if (x) { x.click(); history.pushState({ mk: Date.now() }, ''); } return true;
+    };
+  }
   /* ---------- Nová verzia + odhlásenie ---------- */
-  const VER = window.__mkVer = '2026-12-28.68';
+  const VER = window.__mkVer = '2026-12-29.69';
   async function checkVersion(force){
     try { const v = (await (await fetch('version.json?' + Date.now(), { cache: 'no-store' })).json()).v; if (v === VER) return false;
       let b = document.getElementById('mkVer'); if (!b){ b = document.createElement('button'); b.id = 'mkVer'; b.type = 'button'; b.textContent = 'Nová verzia – ťukni a obnov'; b.style.cssText = 'position:fixed;left:50%;transform:translateX(-50%);top:calc(8px + env(safe-area-inset-top));z-index:9998;background:#17683a;color:#fff;border:0;border-radius:24px;padding:12px 18px;font:600 15px Inter,system-ui,sans-serif;box-shadow:0 4px 14px #0005;cursor:pointer'; b.onclick = window.__mkReload; document.body.appendChild(b); } return true;
     } catch { return false; }
   }
-  window.__mkReload = async () => { try { await Promise.all(['./', 'index.html', 'app.js', 'tech.js', 'config.js', 'sw.js'].map(u => fetch(u, { cache: 'reload' }))); } catch {} location.reload(); };
+  window.__mkReload = async () => { try { await Promise.all(['./', 'index.html', 'app.js', 'tech.js', 'edit.js?1', 'config.js', 'sw.js'].map(u => fetch(u, { cache: 'reload' }))); } catch {} location.reload(); };
   // „Kto je prihlásený“: zariadenie sa ohlási pri štarte a potom najviac raz za 4 minúty, kým je aplikácia na obrazovke
   const DEV = (() => { const u = navigator.userAgent, o = /iPhone/.test(u) ? 'iPhone' : /iPad/.test(u) ? 'iPad' : /Android/.test(u) ? 'Android' : /Windows/.test(u) ? 'Windows' : /Mac OS/.test(u) ? 'Mac' : 'Iné zariadenie'; return o + (matchMedia('(display-mode: standalone)').matches ? ' · aplikácia' : ' · prehliadač'); })();
   let pingAt = 0;

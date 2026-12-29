@@ -1,6 +1,6 @@
 // Masterklima CRM – service worker: az app héja offline is betölt. Adatot nem tárol (azt az app maga kezeli).
-const CACHE = 'mk-shell-v16';
-const SHELL = ['./', './index.html', './app.js', './tech.js', './mat.webp?6', './logo.webp?1', './config.js', './manifest.webmanifest', './icon-192.png', './icon-512.png', './rc-latin.woff2', './rc-ext.woff2'];
+const CACHE = 'mk-shell-v17';
+const SHELL = ['./', './index.html', './app.js', './tech.js', './edit.js?1', './mat.webp?6', './logo.webp?1', './config.js', './manifest.webmanifest', './icon-192.png', './icon-512.png', './rc-latin.woff2', './rc-ext.woff2'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())); });
 self.addEventListener('fetch', e => {
