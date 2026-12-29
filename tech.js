@@ -209,7 +209,7 @@
         <div class="cg"><label>Konkrétna klimatizácia<select data-f="type"><option value="">Typ</option>${tOpt()}</select></label><label>Výkon<select data-f="size" disabled><option value="">Výkon</option></select></label></div>
         <div class="cl"></div>
         <div class="cx">${CPX.map(([k, n, u]) => `<div><span>${CPI[k] === undefined ? '' : mImg(CPI[k])}${n}</span><b data-s="${k}"></b><p><button type="button" data-c="step" data-k="${k}" data-d="-1" aria-label="${n}: menej">−</button><input inputmode="decimal" data-x="${k}" data-w="q" value="${esc(V.ex[k].q)}" placeholder="0" aria-label="${n}, množstvo"><button type="button" data-c="step" data-k="${k}" data-d="1" aria-label="${n}: viac">+</button><i>${u} ×</i><input class="cp" inputmode="decimal" data-x="${k}" data-w="p" value="${esc(V.ex[k].p)}" placeholder="cena" aria-label="${n}, cena za ${u}"><i>€</i></p></div>`).join('')}</div>
-        <label>E-mail zákazníka<input type="email" data-f="email" value="${esc(V.email)}" placeholder="V udalosti nie je e-mail" autocomplete="off"></label>
+        <label>E-mail zákazníka<input type="email" data-f="email" value="${esc(V.email)}" placeholder="V udalosti nie je e-mail" autocomplete="off">${S.mails[1] && S.mails[0].endsWith('.' + S.mails[1]) ? '<small style="display:block;margin-top:4px;color:#a80f14">V kalendári je v adrese medzera, skontroluj ju.</small>' : ''}</label>
         <div class="ct"></div><p class="ce" role="alert"></p><button type="button" class="cs" data-c="send">Vytvoriť ponuku v Gmaile</button><p class="ci" role="status"></p>`;
       items(); inf();
     };
