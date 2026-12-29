@@ -104,7 +104,7 @@
     crmUnits:         json => { const b = J(json); const ro = /^(list|for_job|portal_requests|fgas_log)$/.test(b.action || '') || (b.action === 'portal_token' && !b.create && !b.revoke); return { fn: 'crm-units', body: b, read: ro, write: ro ? null : 'units', key: ro ? 'units:' + JSON.stringify(b) : undefined }; },
   };
   // technici + spoločný pracovný list (crm-tech), dokumenty (crm-docs)
-  MAP.crmTech = json => { const b = J(json), a = b.action; if (/^(event_(get|save|del)|quote_(get|save|send))$/.test(a)) return { fn: 'crm-ev', body: b, read: false, write: null }; const ro = /^(me|calendar|cals|open|event_sheet|event_extra|event_inv|sheet|card)$/.test(a) || (a === 'version' && !b.pdf) || (/^(stock|problem)$/.test(a) && !b.op);
+  MAP.crmTech = json => { const b = J(json), a = b.action; if (/^(event_(get|save|del|kind)|quote_(get|save|send))$/.test(a)) return { fn: 'crm-ev', body: b, read: false, write: null }; const ro = /^(me|calendar|cals|open|event_sheet|event_extra|event_inv|sheet|card)$/.test(a) || (a === 'version' && !b.pdf) || (/^(stock|problem)$/.test(a) && !b.op);
     const wr = { save: 'protocol', photo_add: 'photo', photo_del: 'delete', serial_fix: 'units', event_new: 'list', event_note: 'list' }[a] || (/^(stock|problem)$/.test(a) && b.op ? 'list' : null);
     return { fn: 'crm-tech', body: b, read: ro, write: wr, key: ro ? (a === 'open' ? 'tsheet-ev:' + b.id : a === 'sheet' ? 'tsheet:' + b.job_id : 'tech:' + JSON.stringify(b)) : undefined }; };
   MAP.crmDocGenerate = id => ({ fn: 'crm-docs', body: { action: 'generate', job_id: id } });
@@ -128,7 +128,7 @@
   }
   async function run(name, args){
     if (name === 'crmCalendar' && techTeam) return techCalendar(args[0], args[1]);
-    if (name === 'crmCalendar') { const [tx, mk, jt] = await Promise.all([call(name, args), marks(args[0], args[1]), call('crmTech', [JSON.stringify({ action: 'calendar', start: args[0], days: args[1] })]).catch(() => '{}')]), d = JSON.parse(tx), jm = {}; (JSON.parse(jt).events || []).forEach(e => { if (e.job) jm[e.id] = e.job; }); (d.events || []).forEach(e => { if (e.calendarId === 'sajat-tamas' && e.description) { e.title = noNote(e.description) || e.title; e.description = ''; } if (jm[e.id]) e.job = jm[e.id]; if (mk[e.id]) e.mk = mk[e.id]; }); if (d.teams) ['Tím 1', 'Starý pracovný kalendár', 'Obhliadky / servis (vlastný kalendár)'].forEach(n => { if (!d.teams.find(t => t.name === n)) d.teams.push({ name: n }); }); (d.teams || []).forEach(t => { t.color = TEAM_COL[t.name] || t.color; }); (d.events || []).forEach(e => { e.description = noNote(e.description); }); return JSON.stringify(d); }
+    if (name === 'crmCalendar') { const [tx, mk, jt] = await Promise.all([call(name, args), marks(args[0], args[1]), call('crmTech', [JSON.stringify({ action: 'calendar', start: args[0], days: args[1] })]).catch(() => '{}')]), d = JSON.parse(tx), jm = {}; (JSON.parse(jt).events || []).forEach(e => { if (e.job) jm[e.id] = e.job; }); (d.events || []).forEach(e => { ((window.__mkEvs = window.__mkEvs || {})[e.id] = window.__mkEvs[e.id] || {})[e.start] = e; if (e.calendarId === 'sajat-tamas' && e.description) { e.title = noNote(e.description) || e.title; e.description = ''; } if (jm[e.id]) e.job = jm[e.id]; if (mk[e.id]) e.mk = mk[e.id]; }); if (d.teams) ['Tím 1', 'Starý pracovný kalendár', 'Obhliadky / servis (vlastný kalendár)'].forEach(n => { if (!d.teams.find(t => t.name === n)) d.teams.push({ name: n }); }); (d.teams || []).forEach(t => { t.color = TEAM_COL[t.name] || t.color; }); (d.events || []).forEach(e => { e.description = noNote(e.description); }); return JSON.stringify(d); }
     return call(name, args);
   }
   async function call(name, args){
@@ -204,7 +204,7 @@
     return mk(null, null);
   }
   // Späť v telefóne: otvorený pracovný list (tech.js) má prednosť pred kalendárom – preto sa registruje ako prvý
-  const shimSrc = `addEventListener('popstate', e => { if (window.__mkPop && window.__mkPop()) e.stopImmediatePropagation(); }, true); addEventListener('click', e => { if (window.__mkEvClick && window.__mkEvClick(e)) e.stopImmediatePropagation(); }, true); addEventListener('resize', e => { const a = document.activeElement; if (a && a.closest && a.closest('.cpq,.ie')) e.stopImmediatePropagation(); }, true); window.google = window.google || {}; window.google.script = { run: window.__mkRunner(), host: { close(){}, setHeight(){} } };`;
+  const shimSrc = `addEventListener('popstate', e => { if (window.__mkPop && window.__mkPop()) e.stopImmediatePropagation(); }, true); addEventListener('click', e => { if (window.__mkEvClick && window.__mkEvClick(e)) e.stopImmediatePropagation(); }, true); addEventListener('resize', e => { const a = document.activeElement; if (a && a.closest && a.closest('.cpq')) e.stopImmediatePropagation(); }, true); window.google = window.google || {}; window.google.script = { run: window.__mkRunner(), host: { close(){}, setHeight(){} } };`;
 
   /* ---------- Indulás: a CRM-felület betöltése ---------- */
   async function start(){
@@ -259,7 +259,7 @@
     + `html[data-theme=light] .mc-d.today{background:#fff6c8!important}html[data-theme=dark] .mc-d.today{background:#3a3417!important}html[data-theme=light] .mc-d .e${LT}@media (prefers-color-scheme:light){html:not([data-theme]) .mc-d .e${LT}}`;
   /* ---------- Kancelária na telefóne: prepínače kalendárov dole ako v Business Calendar ---------- */
   const CB = 'main .chips:has([data-mteam],[data-kteam],[data-team])', CBB = 'body.cal:not(.detail):has(main .chips [data-mteam],main .chips [data-kteam],main .chips [data-team])';
-  const CALBAR_CSS = `.mc-ev .t{display:block;white-space:pre-wrap;overflow-wrap:anywhere;-webkit-line-clamp:none}.mc-ev.open>.t,.mc-ev.open>.x{cursor:text}@media(max-width:899px){${CBB} nav.bottom{padding-top:48px;border-top:0;z-index:5}${CBB} .mc-fab{bottom:calc(122px + env(safe-area-inset-bottom))}body.shell.cal main{padding-bottom:146px}body.mc-on.cal main{padding-bottom:0}${CBB} .mc-panel:not(.pop),${CBB} .kd{padding-bottom:calc(118px + env(safe-area-inset-bottom))}`
+  const CALBAR_CSS = `html .mc-ev .t{display:block;white-space:pre-wrap;overflow-wrap:anywhere;-webkit-line-clamp:none}.mc-ev.open:has(>.ex)>.ex,.mc-ev.open:has(>.ex)>.x,.mc-ev.open:has(>.ex)>.lk{display:none!important}@media(max-width:899px){${CBB} nav.bottom{padding-top:48px;border-top:0;z-index:5}${CBB} .mc-fab{bottom:calc(122px + env(safe-area-inset-bottom))}body.shell.cal main{padding-bottom:146px}body.mc-on.cal main{padding-bottom:0}${CBB} .mc-panel:not(.pop),${CBB} .kd{padding-bottom:calc(118px + env(safe-area-inset-bottom))}`
     + `${CB}{position:fixed;left:0;right:0;bottom:calc(58px + env(safe-area-inset-bottom));height:48px;z-index:6;margin:0;padding:0 2px;gap:4px;display:flex;flex-wrap:nowrap;align-items:stretch;overflow-x:auto;scrollbar-width:none;background:#000;border-bottom:1px solid #2c2c2c}`
     + `${CB}::-webkit-scrollbar{display:none}${CB} .chip{position:relative;flex:1 0 calc(25% - 5px);min-width:86px;max-width:none;min-height:0;height:47px;padding:0 6px 7px;border:0;border-radius:0;background:none;color:#fff;font:400 15px "Roboto Condensed",Inter,system-ui,sans-serif;display:block;text-align:center;white-space:nowrap;overflow:hidden;opacity:1}`
     + `${CB} .chip[aria-pressed=false]{color:#8b8b8b}${CB} .chip i{position:absolute;left:0;right:0;bottom:0;width:auto;height:7px;border-radius:0}${CB} .chip[aria-pressed=false] i{height:2px}${CB} .chip:focus-visible{outline:2px solid #7db4ff;outline-offset:-3px}${CB} .mc-up{color:#8b8b8b;align-self:center;padding:0 10px}}`;
@@ -279,7 +279,7 @@
     };
   }
   /* ---------- Nová verzia + odhlásenie ---------- */
-  const VER = window.__mkVer = '2026-12-29.70';
+  const VER = window.__mkVer = '2026-12-29.71';
   async function checkVersion(force){
     try { const v = (await (await fetch('version.json?' + Date.now(), { cache: 'no-store' })).json()).v; if (v === VER) return false;
       let b = document.getElementById('mkVer'); if (!b){ b = document.createElement('button'); b.id = 'mkVer'; b.type = 'button'; b.textContent = 'Nová verzia – ťukni a obnov'; b.style.cssText = 'position:fixed;left:50%;transform:translateX(-50%);top:calc(8px + env(safe-area-inset-top));z-index:9998;background:#17683a;color:#fff;border:0;border-radius:24px;padding:12px 18px;font:600 15px Inter,system-ui,sans-serif;box-shadow:0 4px 14px #0005;cursor:pointer'; b.onclick = window.__mkReload; document.body.appendChild(b); } return true;
