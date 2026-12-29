@@ -104,7 +104,7 @@
     crmUnits:         json => { const b = J(json); const ro = /^(list|for_job|portal_requests|fgas_log)$/.test(b.action || '') || (b.action === 'portal_token' && !b.create && !b.revoke); return { fn: 'crm-units', body: b, read: ro, write: ro ? null : 'units', key: ro ? 'units:' + JSON.stringify(b) : undefined }; },
   };
   // technici + spoločný pracovný list (crm-tech), dokumenty (crm-docs)
-  MAP.crmTech = json => { const b = J(json), a = b.action; if (/^(event_(get|save|del|kind)|quote_(get|save|send))$/.test(a)) return { fn: 'crm-ev', body: b, read: false, write: null }; const ro = /^(me|calendar|cals|open|event_sheet|event_extra|event_inv|sheet|card)$/.test(a) || (a === 'version' && !b.pdf) || (/^(stock|problem)$/.test(a) && !b.op);
+  MAP.crmTech = json => { const b = J(json), a = b.action; if (/^(event_(get|save|del|kind|state)|quote_(get|save|send))$/.test(a)) return { fn: 'crm-ev', body: b, read: false, write: null }; const ro = /^(me|calendar|cals|open|event_sheet|event_extra|event_inv|sheet|card)$/.test(a) || (a === 'version' && !b.pdf) || (/^(stock|problem)$/.test(a) && !b.op);
     const wr = { save: 'protocol', photo_add: 'photo', photo_del: 'delete', serial_fix: 'units', event_new: 'list', event_note: 'list' }[a] || (/^(stock|problem)$/.test(a) && b.op ? 'list' : null);
     return { fn: 'crm-tech', body: b, read: ro, write: wr, key: ro ? (a === 'open' ? 'tsheet-ev:' + b.id : a === 'sheet' ? 'tsheet:' + b.job_id : 'tech:' + JSON.stringify(b)) : undefined }; };
   MAP.crmDocGenerate = id => ({ fn: 'crm-docs', body: { action: 'generate', job_id: id } });
@@ -279,7 +279,7 @@
     };
   }
   /* ---------- Nová verzia + odhlásenie ---------- */
-  const VER = window.__mkVer = '2026-12-29.76';
+  const VER = window.__mkVer = '2026-12-29.77';
   async function checkVersion(force){
     try { const v = (await (await fetch('version.json?' + Date.now(), { cache: 'no-store' })).json()).v; if (v === VER) return false;
       let b = document.getElementById('mkVer'); if (!b){ b = document.createElement('button'); b.id = 'mkVer'; b.type = 'button'; b.textContent = 'Nová verzia – ťukni a obnov'; b.style.cssText = 'position:fixed;left:50%;transform:translateX(-50%);top:calc(8px + env(safe-area-inset-top));z-index:9998;background:#17683a;color:#fff;border:0;border-radius:24px;padding:12px 18px;font:600 15px Inter,system-ui,sans-serif;box-shadow:0 4px 14px #0005;cursor:pointer'; b.onclick = window.__mkReload; document.body.appendChild(b); } return true;
