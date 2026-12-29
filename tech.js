@@ -522,7 +522,7 @@
       }
       if (quiet) return r.queued ? 'q' : true;
       if ((r.conflicts || []).length) { note = 'Kolega zapísal do rovnakého poľa niečo iné. Vyber hore správnu hodnotu.' + (done ? ' Potom ťukni na Dokončiť.' : ''); const q = $('.x-body'); if (q) q.scrollTop = 0; }
-      msg(r.queued ? 'Bez internetu – uložené v telefóne, odošle sa samo.' : note || (done ? (done ? 'Hotovo, uložené. ' : '') + (SH.d.job.job_type === 'obhliadka' ? 'Záznam' : 'Protokol') + (done ? ' si otvoríš tlačidlom dole.' : ' je uložený.')), r.queued ? 'i' : note ? 'e' : '');
+      msg(r.queued ? 'Bez internetu – uložené v telefóne, odošle sa samo.' : note || ((done ? 'Hotovo, uložené. ' : '') + (SH.d.job.job_type === 'obhliadka' ? 'Záznam' : 'Protokol') + (done ? ' si otvoríš tlačidlom dole.' : ' je uložený.')), r.queued ? 'i' : note ? 'e' : '');
       const ok = $('.x-bar [data-a=save]'); // zelená fajka iba po potvrdení zo servera
       if (ok && !r.queued) { ok.classList.add('okk'); ok.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 13l4.5 4.5L19 7"/></svg>Uložené'; setTimeout(() => { if (ok.isConnected) { ok.classList.remove('okk'); ok.textContent = 'Uložiť'; } }, 3000); }
       return true;
