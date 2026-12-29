@@ -171,7 +171,7 @@
     const ta = el.querySelector('textarea'), bar = el.querySelector('.mkn-b'), bt = bar.querySelector('button'), sm = bar.querySelector('small'), ph = el.querySelector('.mkn-p'); let saved = '', rdy;
     const grow = () => { ta.style.height = 'auto'; ta.style.height = Math.min(ta.scrollHeight + 2, 220) + 'px'; };
     const info = d => { bar.hidden = !(d.note || ta.value !== saved); bt.hidden = ta.value === saved; sm.textContent = ta.value !== saved ? '' : d.at ? `${d.who ? d.who + ' · ' : ''}${fd(iso(new Date(d.at)))} ${hm(d.at)}${d.local ? ' · iba v CRM' : d.pending ? ' · do kalendára sa zapíše o pár minút' : ' · zapísané v kalendári'}` : ''; };
-    let D = {}; if (!tech) cpPanel(el, q);
+    let D = {}; if (!tech) { cpPanel(el, q); el.__cp = () => el.querySelector('.cpq') || cpPanel(el, q); }
     ta.addEventListener('input', () => { NOTES[key] = ta.value; grow(); info(D); });
     const noteSave = async () => { const t = ta.value; let er = ''; bt.disabled = true; bt.textContent = 'Ukladám…'; try { const d = await api('event_note', { ...q, note: t }); saved = t; if (ta.value === t) delete NOTES[key]; if (d.queued) { bar.hidden = false; bt.hidden = true; sm.textContent = 'Bez internetu – odošle sa samo.'; } else { D = d; info(d); } } catch (e) { er = e.message; bar.hidden = false; sm.textContent = 'Neuložené: ' + er; } bt.disabled = false; bt.textContent = 'Uložiť poznámku'; return er; };
     bt.addEventListener('click', noteSave); el.__note = { ready: new Promise(r => { rdy = r; }), get: () => ta.value, set: t => { ta.value = NOTES[key] = t; grow(); return noteSave(); } };
@@ -280,7 +280,7 @@
         e.calendarId = v; e.team = c.name; if (tm) e.color = '';
         if (tm && d.kind === 'obhliadka' && await ask('Je to už montáž?', 'V názve sa „obhliadka“ prepíše na „montáž“.', 'Áno, montáž')) try { await api('event_kind', { cal: v, id: d.id, start: d.start, kind: 'montaz' }); toast('Zmenené na Montáž'); } catch (er) { toast(er.message, 1); }
       }); });
-    try { const d = await api('event_get', { cal: e.calendarId, id: e.id, start: e.start }); if (EVP !== me || !$('#evi')) return; EVP.d = d; e.start = d.start; if (d.color) e.color = d.color; paint(d); if (d.pending) msg('Posledná zmena čaká na zápis do Google kalendára.', 'i'); }
+    try { const d = await api('event_get', { cal: e.calendarId, id: e.id, start: e.start }); if (EVP !== me || !$('#evi')) return; EVP.d = d; e.start = d.start; if (d.color) e.color = d.color; paint(d); { const x = $('.evp .ex'); if (x && x.__cp) x.__cp(); } /* po zmene na obhliadku sa ponuka ukáže hneď */ if (d.pending) msg('Posledná zmena čaká na zápis do Google kalendára.', 'i'); }
     catch (x) { if (EVP !== me || !$('#evi')) return; if (/nenašla/.test(x.message)) { if (!e.hist) return back(); stack[stack.length - 1] = scrHist(e.hist, e.jid); return draw(); } msg(x.message, 'e'); }
   };
   async function evAct(a, b, ev) {
