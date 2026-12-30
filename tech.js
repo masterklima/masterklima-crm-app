@@ -85,8 +85,8 @@
 .cpq .cph button{position:relative;padding:0;border:1px solid var(--line,#ccc);border-radius:10px;overflow:hidden;background:var(--card,#fff);aspect-ratio:1;cursor:pointer}
 .cpq .cph img{display:block;width:100%;height:100%;object-fit:cover}
 .cpq .cph button[aria-pressed=true]{outline:3px solid var(--red,#d7141a);outline-offset:-1px}
-.cpq .cph button u{text-decoration:none;position:absolute;top:5px;right:5px;width:26px;height:26px;border-radius:50%;background:rgba(255,255,255,.85);border:1.5px solid #777;color:#fff;font:700 15px/23px Inter,system-ui,sans-serif;text-align:center}
-.cpq .cph button[aria-pressed=true] u{background:var(--red,#d7141a);border-color:#fff}
+.cpq .cph button u{text-decoration:none;position:absolute;top:5px;right:5px;width:26px;height:26px;border-radius:50%;background:rgba(255,255,255,.85);border:1.5px solid #777;color:transparent;font:700 15px/23px Inter,system-ui,sans-serif;text-align:center}
+.cpq .cph button[aria-pressed=true] u{color:#fff;background:var(--red,#d7141a);border-color:#fff}
 .cpq .cph small{position:absolute;left:0;right:0;bottom:0;padding:3px 2px;background:rgba(0,0,0,.65);color:#fff;font:600 12px/1.3 Inter,system-ui,sans-serif;text-align:center}
 .cpq .cf{margin-top:14px;border:1px solid var(--line,#ccc);border-radius:12px;background:var(--card,#fff)}
 .cpq .cf summary{font-size:15px}
