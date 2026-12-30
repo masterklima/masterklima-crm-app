@@ -122,7 +122,8 @@
   // farba kalendára ako v Google (samotná udalosť môže mať vlastnú farbu, tá platí iba pre ňu)
   // blok poznámok z popisu neukazujeme dvakrát (v paneli má vlastné pole)
   const noNote = t => String(t || '').replace(/🗒️ Poznámky:[\s\S]*?~ ~ ~\s*/g, '').trim();
-  const TEAM_COL = { 'Tím 1': '#4986E7', 'Tím 2': '#8E24AA', 'Tím 3': '#7CB342', 'Starý pracovný kalendár': '#9FE1E7', 'Obhliadka': '#A32929', 'Obhliadky / servis (vlastný kalendár)': '#A0DDE0' };
+  const TEAM_COL = { 'Tím 1': '#4986E7', 'Tím 2': '#8E24AA', 'Tím 3': '#7CB342', 'Starý pracovný kalendár': '#9FE1E7', 'Obhliadka': '#A32929', 'moj-gmail': '#A0DDE0' };
+  const calNm = n => /^Obhliadky \/ servis/.test(n || '') ? 'moj-gmail' : n; // starý názov v uložených (offline) údajoch
   let techTeam = null; // technik (alebo náhľad technika): kalendár ide cez crm-tech, kde platí 10 dní a pravidlo cien
   // značky pri udalosti: faktúra a „čo chýba“; ak sa nenačítajú, kalendár ide aj bez nich
   const marks = (start, days, x) => call('crmTech', [JSON.stringify(Object.assign({ action: 'event_inv', start, days }, x || {}))]).then(t => { const m = JSON.parse(t); return m.error ? {} : m; }).catch(() => ({}));
@@ -136,7 +137,7 @@
   }
   async function run(name, args){
     if (name === 'crmCalendar' && techTeam) return techCalendar(args[0], args[1]);
-    if (name === 'crmCalendar') { const [tx, mk, jt] = await Promise.all([call(name, args), marks(args[0], args[1]), call('crmTech', [JSON.stringify({ action: 'calendar', start: args[0], days: args[1] })]).catch(() => '{}')]), d = JSON.parse(tx), jm = {}; (JSON.parse(jt).events || []).forEach(e => { if (e.job) jm[e.id] = e.job; }); (d.events || []).forEach(e => { ((window.__mkEvs = window.__mkEvs || {})[e.id] = window.__mkEvs[e.id] || {})[e.start] = e; if (e.calendarId === 'sajat-tamas' && e.description) { e.title = noNote(e.description) || e.title; e.description = ''; } if (jm[e.id]) e.job = jm[e.id]; if (mk[e.id]) e.mk = mk[e.id]; }); if (d.teams) ['Tím 1', 'Starý pracovný kalendár', 'Obhliadky / servis (vlastný kalendár)'].forEach(n => { if (!d.teams.find(t => t.name === n)) d.teams.push({ name: n }); }); (d.teams || []).forEach(t => { t.color = TEAM_COL[t.name] || t.color; }); (d.events || []).forEach(e => { e.description = noNote(e.description); }); return JSON.stringify(d); }
+    if (name === 'crmCalendar') { const [tx, mk, jt] = await Promise.all([call(name, args), marks(args[0], args[1]), call('crmTech', [JSON.stringify({ action: 'calendar', start: args[0], days: args[1] })]).catch(() => '{}')]), d = JSON.parse(tx), jm = {}; (JSON.parse(jt).events || []).forEach(e => { if (e.job) jm[e.id] = e.job; }); (d.events || []).forEach(e => { ((window.__mkEvs = window.__mkEvs || {})[e.id] = window.__mkEvs[e.id] || {})[e.start] = e; if (e.calendarId === 'sajat-tamas' && e.description) { e.title = noNote(e.description) || e.title; e.description = ''; } if (jm[e.id]) e.job = jm[e.id]; if (mk[e.id]) e.mk = mk[e.id]; }); (d.events || []).forEach(e => { e.team = calNm(e.team); }); if (d.teams) { d.teams.forEach(t => { t.name = calNm(t.name); }); d.teams = d.teams.filter((t, i, a) => a.findIndex(x => x.name === t.name) === i); } if (d.teams) ['Tím 1', 'Starý pracovný kalendár', 'moj-gmail'].forEach(n => { if (!d.teams.find(t => t.name === n)) d.teams.push({ name: n }); }); (d.teams || []).forEach(t => { t.color = TEAM_COL[t.name] || t.color; }); (d.events || []).forEach(e => { e.description = noNote(e.description); }); return JSON.stringify(d); }
     if (name === 'crmList') { const tx = await call(name, args); if (/^\s*\{\s*"customer"/.test(tx)) try { const d = JSON.parse(tx); if (d.jobs) window.__mkCard = d; } catch {} return tx; }
     return call(name, args);
   }
@@ -289,7 +290,7 @@
     };
   }
   /* ---------- Nová verzia + odhlásenie ---------- */
-  const VER = window.__mkVer = '2026-12-30.88';
+  const VER = window.__mkVer = '2026-12-30.89';
   async function checkVersion(force){
     try { const v = (await (await fetch('version.json?' + Date.now(), { cache: 'no-store' })).json()).v; if (v === VER) return false;
       let b = document.getElementById('mkVer'); if (!b){ b = document.createElement('button'); b.id = 'mkVer'; b.type = 'button'; b.textContent = 'Nová verzia – ťukni a obnov'; b.style.cssText = 'position:fixed;left:50%;transform:translateX(-50%);top:calc(8px + env(safe-area-inset-top));z-index:9998;background:#17683a;color:#fff;border:0;border-radius:24px;padding:12px 18px;font:600 15px Inter,system-ui,sans-serif;box-shadow:0 4px 14px #0005;cursor:pointer'; b.onclick = window.__mkReload; document.body.appendChild(b); } return true;
