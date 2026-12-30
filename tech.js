@@ -732,7 +732,7 @@
       ${inp('n_loc', 'Adresa', '')}${area('n_desc', 'Popis', '')}
       <label class="x-f"><span>Kalendár</span><select class="x-i" name="n_cal">${hist.map(c => `<option value="${esc(c.id)}">${esc(c.name)}</option>`).join('')}</select></label></div><div class="x-c" id="nph">${newPhHtml()}</div>
       <p class="mu" id="ncn"></p></form>`, { bar: '<div class="x-bar"><button type="button" class="btn x-p" data-a="nsave">Pridať do kalendára</button></div>' });
-    const cs = $('[name=n_cal]'), cn = () => { $('#ncn').textContent = tech ? 'Pri udalosti bude zapísané, že si ju vytvoril ty.' : cs.value === 'sajat-tamas' ? `Zapíše sa do kalendára ${cs.selectedOptions[0].text}. Technici ju neuvidia – ak ju majú vidieť, vyber Tím.` : /^Starý/.test(cs.selectedOptions[0].text) ? 'Zapíše sa do Google kalendára, technici ju v aplikácii neuvidia.' : 'Zapíše sa do Google kalendára, technici tímu ju uvidia.'; }; cs.addEventListener('change', cn); cn();
+    const cs = $('[name=n_cal]'), cn = () => { $('#ncn').textContent = tech ? 'Pri udalosti bude zapísané, že si ju vytvoril ty.' : cs.value === 'sajat-tamas' ? 'Zapíše sa do tvojho vlastného Gmail kalendára. Technici ju neuvidia – ak ju majú vidieť, vyber Tím.' : /^Starý/.test(cs.selectedOptions[0].text) ? 'Zapíše sa do Google kalendára, technici ju v aplikácii neuvidia.' : 'Zapíše sa do Google kalendára, technici tímu ju uvidia.'; }; cs.addEventListener('change', cn); cn();
     if (!tech) titleHints(); $('#nph').addEventListener('change', e => { if ('nph' in e.target.dataset) newPhAdd(e.target); });
     $('[name=n_all]').addEventListener('change', e => { $('#ntime').hidden = e.target.checked; });
     const n1 = $('[name=n_day]'), n2 = $('[name=n_day2]'); let p0 = day;
