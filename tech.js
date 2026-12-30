@@ -822,7 +822,7 @@
     try { const r = await api('event_save', { ...at, o: c.raw, v: Object.fromEntries(Object.entries(edVals()).map(([k, x]) => [k, String(x) === String(c.o[k]) ? c.raw[k] : x])) }); delete ED[c.key]; for (const k in PC) delete PC[k]; onClose = c.fresh; toast(r.queued ? 'Bez internetu – odošle sa samo.' : c.d.own ? 'Uložené' : 'Uložené, v Google kalendári bude do minúty'); back(); }
     catch (e) { b.disabled = false; b.classList.remove('sav'); b.textContent = 'Uložiť zmeny'; msg(e.message, 'e'); }
   }
-  async function scrMe() { frame('Účet', '', `<div class="x-c"><p style="font-weight:700">${esc(me.name || '')}</p><p class="mu">${esc(me.email)}</p><h4 id="thL">Vzhľad</h4><div class="nty" role="group" aria-labelledby="thL">${[['light', 'Svetlý'], ['dark', 'Tmavý'], ['auto', 'Podľa telefónu']].map(([k, n]) => `<button type="button" class="btn" data-a="theme" data-v="${k}" aria-pressed="${(window.__mkTheme ? window.__mkTheme() : 'light') === k}">${n}</button>`).join('')}</div><div class="x-acts"><button type="button" class="btn" data-a="reload">Obnoviť aplikáciu</button>${asTeam ? '<a class="btn" href="./">Späť do kancelárie</a>' : ""}<button type="button" class="btn" data-a="logout">Odhlásiť sa</button></div></div>`); }
+  async function scrMe() { frame('Účet', '', `<div class="x-c"><p style="font-weight:700">${esc(me.name || '')}</p><p class="mu">${esc(me.email)}</p><h4 id="thL">Vzhľad</h4><div class="nty" role="group" aria-labelledby="thL">${[['light', 'Svetlý'], ['dark', 'Tmavý'], ['auto', 'Podľa telefónu']].map(([k, n]) => `<button type="button" class="btn" data-a="theme" data-v="${k}" aria-pressed="${(window.__mkTheme ? window.__mkTheme() : 'light') === k}">${n}</button>`).join('')}</div><div class="x-acts"><button type="button" class="btn" data-a="reload">Obnoviť aplikáciu</button>${asTeam ? '<a class="btn" href="./">Späť do kancelárie</a>' : ""}<button type="button" class="btn" data-a="logout">Odhlásiť sa</button><button type="button" class="btn" data-a="logout" data-all="1">Odhlásiť všetky zariadenia</button></div></div>`); }
 
   /* ---------- Kliknutia ---------- */
   async function onClick(e) {
@@ -882,7 +882,7 @@
       if (a === 'stst') { const d = await api('stock', { op: 'status', id: b.dataset.id, status: b.dataset.s }); if (d.items) stShow(d); return; }
       if (a === 'theme') { window.__mkSetTheme && window.__mkSetTheme(b.dataset.v); b.parentNode.querySelectorAll('[data-a=theme]').forEach(x => x.setAttribute('aria-pressed', x === b)); return; }
       if (a === 'reload') { window.__mkReload && window.__mkReload(); return; }
-      if (a === 'logout') { if (window.__mkLogout) await window.__mkLogout(); return; }
+      if (a === 'logout') { if (b.dataset.all && !b.dataset.sure) { b.dataset.sure = 1; b.textContent = 'Naozaj? Odhlási ťa všade, aj tu'; setTimeout(() => { delete b.dataset.sure; b.textContent = 'Odhlásiť všetky zariadenia'; }, 6000); return; } if (window.__mkLogout) await window.__mkLogout(!!b.dataset.all); return; }
     } catch (err) { msg(err.message, 'e'); }
   }
   async function openPdf(b, act, body) {
