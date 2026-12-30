@@ -289,13 +289,13 @@
     };
   }
   /* ---------- Nová verzia + odhlásenie ---------- */
-  const VER = window.__mkVer = '2026-12-30.95';
+  const VER = window.__mkVer = '2026-12-30.96';
   async function checkVersion(force){
     try { const v = (await (await fetch('version.json?' + Date.now(), { cache: 'no-store' })).json()).v; if (v === VER) return false;
       let b = document.getElementById('mkVer'); if (!b){ b = document.createElement('button'); b.id = 'mkVer'; b.type = 'button'; b.textContent = 'Nová verzia – ťukni a obnov'; b.style.cssText = 'position:fixed;left:50%;transform:translateX(-50%);top:calc(8px + env(safe-area-inset-top));z-index:9998;background:#17683a;color:#fff;border:0;border-radius:24px;padding:12px 18px;font:600 15px Inter,system-ui,sans-serif;box-shadow:0 4px 14px #0005;cursor:pointer'; b.onclick = window.__mkReload; document.body.appendChild(b); } return true;
     } catch { return false; }
   }
-  window.__mkReload = async () => { try { await Promise.all(['./', 'index.html', 'app.js', 'tech.js', 'edit.js?4', 'config.js', 'sw.js'].map(u => fetch(u, { cache: 'reload' }))); } catch {} location.reload(); };
+  window.__mkReload = async () => { try { await Promise.all(['./', 'index.html', 'app.js', 'tech.js', 'edit.js?5', 'config.js', 'sw.js'].map(u => fetch(u, { cache: 'reload' }))); } catch {} location.reload(); };
   // „Kto je prihlásený“: zariadenie sa ohlási pri štarte a potom najviac raz za 4 minúty, kým je aplikácia na obrazovke
   const DEV = (() => { const u = navigator.userAgent, o = /iPhone/.test(u) ? 'iPhone' : /iPad/.test(u) ? 'iPad' : /Android/.test(u) ? 'Android' : /Windows/.test(u) ? 'Windows' : /Mac OS/.test(u) ? 'Mac' : 'Iné zariadenie'; return o + (matchMedia('(display-mode: standalone)').matches ? ' · aplikácia' : ' · prehliadač'); })();
   let pingAt = 0;

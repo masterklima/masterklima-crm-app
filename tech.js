@@ -395,7 +395,7 @@
   }
   const bigSrc = k => BIG[k] || (BIG[k] = (async () => { const d = await api('photo_ticket', k[0] === 'p' ? { id: k.slice(2) } : { file: k.slice(2) }), r = JSON.parse(await window.__mkRun('crmTicketPhoto', [d.ticket])); if (!r.img) throw new Error(r.error || 'prázdna odpoveď'); return r.img; })().catch(e => { delete BIG[k]; throw e; }));
   /** Úprava fotky perom a nálepkami (edit.js). Uloží sa ako nová fotka, pôvodná zostáva. */
-  const editLoad = () => window.MKEdit ? Promise.resolve() : new Promise((res, rej) => { const s = document.createElement('script'); s.src = 'edit.js?4'; s.onload = res; s.onerror = () => { s.remove(); rej(new Error('Úprava fotky sa nenačítala. Skontroluj internet.')); }; document.head.appendChild(s); });
+  const editLoad = () => window.MKEdit ? Promise.resolve() : new Promise((res, rej) => { const s = document.createElement('script'); s.src = 'edit.js?5'; s.onload = res; s.onerror = () => { s.remove(); rej(new Error('Úprava fotky sa nenačítala. Skontroluj internet.')); }; document.head.appendChild(s); });
   const EDB = '<button type="button" class="edb" data-ed aria-label="Upraviť fotku"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round" aria-hidden="true"><path d="M4 20l1-5L16 4l4 4L9 19z"/><path d="M13.5 6.5l4 4"/></svg>Upraviť</button>';
   async function editPhoto(btn, im, to, after) {
     btn.disabled = true; btn.lastChild.textContent = 'Otváram…';
