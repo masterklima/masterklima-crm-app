@@ -1,0 +1,8 @@
+[{
+  "relation": ["delegate_permission/common.handle_all_urls"],
+  "target": {
+    "namespace": "android_app",
+    "package_name": "sk.masterklima.crm",
+    "sha256_cert_fingerprints": ["20:01:9E:47:DA:73:E0:69:42:89:EE:0E:D6:47:8B:2B:6D:F5:78:B1:E0:4A:AD:7A:38:69:2E:C7:B8:02:65:27"]
+  }
+}]
