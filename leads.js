@@ -114,7 +114,7 @@
     if (hot) document.getElementById('lcn').scrollIntoView({ block: 'start' });
   };
   const logH = x => `<div class="lc-l"><small>${esc(fdt(x.occurred_at))}</small><b>${esc(LOGT[x.subject] || x.subject || '')}</b>${x.notes ? `<p>${esc(x.notes)}</p>` : ''}<button type="button" class="lc-x" data-l="logdel" data-k="${esc(x.id)}" aria-label="Zmazať záznam ${esc(LOGT[x.subject] || x.subject || '')}">✕</button></div>`;
-  const callH = x => `<div class="lc-l"><small>${esc(fdt(x.at))} · ${esc(x.who)}</small><b>${esc(window.__mkCallName ? window.__mkCallName(x) : 'Volané z CRM')}</b>${x.id ? `<button type="button" class="lc-x" data-l="calldel" data-k="${esc(x.id)}" aria-label="Zmazať hovor">✕</button>` : ''}</div>`;
+  const callH = x => `<div class="lc-l">${window.__mkCallRow ? window.__mkCallRow(x) : '<b>Volané z CRM</b>'}${x.id ? `<button type="button" class="lc-x" data-l="calldel" data-k="${esc(x.id)}" aria-label="Zmazať hovor">✕</button>` : ''}</div>`;
   const LOGT = { idopont: 'Termín dohodnutý', kesobb: 'Zavolať neskôr', nem_ker: 'Nemá záujem', nem_erte_el: 'Nedvíha' };
   const el = n => document.querySelector(`.mkx [name="${n}"]`), val = n => (el(n) || {}).value || '';
   function keep(e) { const n = e.target.name; if (n === 'l_note') F.note = e.target.value; if (n === 'l_day') F.day = e.target.value; if (n === 'l_time') F.time = e.target.value; }
