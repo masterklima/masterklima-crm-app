@@ -136,6 +136,7 @@
     const teams = []; d.events.forEach(e => { if (!teams.find(x => x.name === e.team)) teams.push({ name: e.team, color: TEAM_COL[e.team] || e.color }); });
     (d.cals || []).forEach(c => { if (!teams.find(x => x.name === c.name)) teams.push({ name: c.name, color: TEAM_COL[c.name] || '#777777' }); });
     teams.sort((a, b) => /^Tím/.test(b.name) - /^Tím/.test(a.name));
+    window.__mkZ = window.__mkZ || {}; for (const i in mk) if (mk[i].z) window.__mkZ[i] = mk[i].z;
     return JSON.stringify({ events: d.events.map(e => ({ id: e.id, calendarId: e.cal, team: e.team, color: e.color, title: e.title || '', author: e.author, description: noNote(e.description), location: e.location, start: e.start, end: e.end, allDay: e.allDay, job: e.job, mk: mk[e.id] })), teams, missing: [], synced_at: d.synced_at });
   }
   /* Dnešné obhliadky, na ktoré už odišla ponuka: v kalendári sú iba dnes zbalené do jedného riadku, zajtra je deň zasa celý (Tamás, 2026-12-31). */
@@ -319,7 +320,7 @@
     };
   }
   /* ---------- Nová verzia + odhlásenie ---------- */
-  const VER = window.__mkVer = '2026-12-31.105';
+  const VER = window.__mkVer = '2026-12-31.106';
   async function checkVersion(force){
     try { const v = (await (await fetch('version.json?' + Date.now(), { cache: 'no-store' })).json()).v; if (v === VER) return false;
       let b = document.getElementById('mkVer'); if (!b){ b = document.createElement('button'); b.id = 'mkVer'; b.type = 'button'; b.textContent = 'Nová verzia – ťukni a obnov'; b.style.cssText = 'position:fixed;left:50%;transform:translateX(-50%);top:calc(8px + env(safe-area-inset-top));z-index:9998;background:#17683a;color:#fff;border:0;border-radius:24px;padding:12px 18px;font:600 15px Inter,system-ui,sans-serif;box-shadow:0 4px 14px #0005;cursor:pointer'; b.onclick = window.__mkReload; document.body.appendChild(b); } return true;
