@@ -18,6 +18,7 @@
   const ym = () => iso(new Date()).slice(0, 7);
   const due = l => l.state === 'zavolat' || l.state === 'nedviha' || (l.state === 'neskor' && l.later_when && String(l.later_when).slice(0, 7) <= ym());
   const TABS = [['novy', 'Nové', l => l.state === 'novy' && Date.now() - new Date(l.arrived_at || l.created_date) < 30 * 864e5] /* staršie sú vo Všetky */, ['call', 'Zavolať', due], ['rel', 'Relevantné', l => l.state === 'rel'], ['cakam', 'Čakám na odpoveď', l => l.state === 'cakam'], ['obhl', 'Obhliadka', l => l.state === 'obhliadka' || l.state === 'servis'], ['kupil', 'Kúpili', l => l.state === 'kupil'], ['nek', 'Nekúpili', l => l.state === 'nekupil' || l.state === 'neskor'], ['nerel', 'Nerelevantné', l => l.state === 'nerel'], ['all', 'Všetky', () => true]];
+  const fresh = l => TABS[0][2](l) && !l.noted && !l.quote_at; // označený ako nový, kým sa s ním nič neurobí; samotné otvorenie karty nestačí
   let D = null, tab = 'novy', q = '', lim = 40, C = null, CALLED = null, busy = false;
 
   async function api(action, b) { const r = await window.__mkRun('crmLeads', [JSON.stringify(Object.assign({ action }, b || {}))]), d = typeof r === 'string' ? JSON.parse(r) : r; if (d.error) throw new Error(d.error === 'unauthorized' ? 'Prihlásenie vypršalo, obnov stránku.' : d.error); return d; }
@@ -41,7 +42,7 @@
   // obec podľa zoznamu; ak zákazník napísal viac (časť mesta, ulica), ukáže sa aj jeho text
   const where = l => { const b = l.obec && l.okres && l.obec !== l.okres ? `${l.obec} (${l.okres})` : l.obec || '', k = nw(l.obec + ' ' + l.okres), more = l.address && nw(l.address).some(w => !k.includes(w)) && l.address.trim().length > String(l.obec || '').length + 1; return esc(b && more ? `${b} – ${l.address.trim()}` : b || l.address || ''); };
   const areaP = l => l.area === 'out' && l.is_far !== false ? pill('Mimo oblasti', 'r') : l.is_far ? pill('Z ďaleka', 'r') : l.area ? '' : pill(l.address ? 'Over obec' : 'Obec chýba');
-  const info = l => l.state === 'zavolat' ? pill('Zavolať ' + fdt(l.callback_at), new Date(l.callback_at) < new Date() ? 'r' : 'w') : l.state === 'neskor' ? pill('Chce neskôr' + (l.later_when ? ': ' + mes(l.later_when) : ''), 'w') : l.state === 'nekupil' ? pill('Nekúpil: ' + (l.lost_reason || ''), 'x') : l.state === 'novy' ? '' : pill(...ST[l.state]);
+  const info = l => l.state === 'zavolat' ? pill('Zavolať ' + fdt(l.callback_at), new Date(l.callback_at) < new Date() ? 'r' : 'w') : l.state === 'neskor' ? pill('Chce neskôr' + (l.later_when ? ': ' + mes(l.later_when) : ''), 'w') : l.state === 'nekupil' ? pill('Nekúpil: ' + (l.lost_reason || ''), 'x') : l.state === 'novy' ? (fresh(l) ? pill(...ST.novy) : '') : pill(...ST[l.state]);
   const quoteP = l => !l.quote_at || l.state === 'kupil' ? '' : l.quote_state === 'replied' || l.quote_state === 'maybe' ? pill('Odpovedal na ponuku', 'g') : l.quote_state === 'ordered' ? pill('Objednal', 'g') : pill('Ponuka ' + fd(l.quote_at), 'b');
 
   /* ---------- Zoznam ---------- */
@@ -54,7 +55,7 @@
   }
   function listHtml() {
     const l = rows();
-    return (l.slice(0, lim).map(x => `<div class="ld-r${x.state === 'novy' && !x.seen_at ? ' new' : ''}"><button type="button" data-ld="${esc(x.id)}"><b>${esc(x.contact_name || 'Bez mena')}</b> <span class="w">${esc(ago(x.arrived_at || x.created_date))}</span>
+    return (l.slice(0, lim).map(x => `<div class="ld-r${fresh(x) ? ' new' : ''}"><button type="button" data-ld="${esc(x.id)}"><b>${esc(x.contact_name || 'Bez mena')}</b> <span class="w">${esc(ago(x.arrived_at || x.created_date))}</span>
       <span class="l">${where(x)}${x.units_text ? ' · ' + esc(/^\d+( ?ks)?$/.test(x.units_text) ? parseInt(x.units_text) + '× klíma' : /^\d/.test(x.units_text) ? x.units_text + ' klím' : x.units_text) : ''}${x.budget ? ' · ' + esc(String(x.budget).replace(/ (?=\d{3}|€)/g, '\u00a0')) : ''}</span><span class="l">${info(x)}${areaP(x)}${quoteP(x)}${x.ccode ? pill('Zákazník', 'b') : ''}${x.again ? pill('Písal už skôr') : ''}${src(x) === 'Web' ? pill('Web') : ''}</span></button>${tel(x.phone) ? `<a href="tel:${esc(tel(x.phone))}" target="_top" data-lcall="${esc(x.id)}" aria-label="Zavolať ${esc(x.contact_name || '')}">${PH}</a>` : ''}</div>`).join('') || `<div class="empty">${q ? 'Nič sa nenašlo.' : tab === 'novy' ? 'Žiadny nový dopyt. Všetko vybavené.' : 'Tu nič nie je.'}</div>`) + (l.length > lim ? '<button type="button" class="ld-m" data-lmore>Ukázať ďalšie</button>' : '');
   }
   const canPush = () => 'Notification' in window && 'PushManager' in window && 'serviceWorker' in navigator;
@@ -70,7 +71,7 @@
   const paint = () => { const b = main.querySelector('.ld-l'); if (b) { b.innerHTML = listHtml(); main.querySelectorAll('[data-ltab]').forEach(x => x.setAttribute('aria-pressed', x.dataset.ltab === tab && !q)); } };
   async function load(quiet) {
     if (busy) return; busy = true;
-    try { D = await api('list'); badge(D.l.filter(x => x.state === 'novy' && !x.seen_at).length); if (here()) { const y = scrollY, a = main.querySelector('.ld-t'), x = a ? a.scrollLeft : 0, f = document.activeElement && document.activeElement.matches('.ld-q'); if (f) paint(); else { render(); const n = main.querySelector('.ld-t'); if (n) n.scrollLeft = x; scrollTo(0, y); } } }
+    try { D = await api('list'); badge(D.l.filter(fresh).length); if (here()) { const y = scrollY, a = main.querySelector('.ld-t'), x = a ? a.scrollLeft : 0, f = document.activeElement && document.activeElement.matches('.ld-q'); if (f) paint(); else { render(); const n = main.querySelector('.ld-t'); if (n) n.scrollLeft = x; scrollTo(0, y); } } }
     catch (e) { if (!quiet && here()) main.querySelector('.ld').innerHTML = `<div class="err">${esc(e.message)}</div><button type="button" class="ld-m" data-lref>Skúsiť znova</button>`; }
     finally { busy = false; }
   }
@@ -122,7 +123,7 @@
     try { const y = document.querySelector('.mkx .x-body').scrollTop; C = await api(a, Object.assign({ id: C.lead.id }, x)); const de = C.del_event; F = why ? { why: true } : {}; CALLED = null; if (a === 'save') X = null; await U.draw(); document.querySelector('.mkx .x-body').scrollTop = why === undefined ? 0 : y; if (de) U.api('event_del', { cal: 'sajat-tamas', id: de }).catch(() => {}); U.toast(ok || 'Uložené'); merge(C.lead); return true; }
     catch (e) { b.disabled = false; b.innerHTML = o; U.msg(e.message, 'e'); return false; }
   }
-  function merge(l) { if (!D) return; const i = D.l.findIndex(x => x.id === l.id); if (i >= 0) D.l[i] = Object.assign({}, D.l[i], l, { seen_at: l.seen_at || new Date().toISOString() }); badge(D.l.filter(x => x.state === 'novy' && !x.seen_at).length); }
+  function merge(l) { if (!D) return; const i = D.l.findIndex(x => x.id === l.id); if (i >= 0) D.l[i] = Object.assign({}, D.l[i], l, C && C.lead.id === l.id ? { noted: C.log.some(x => x.direction !== 'in') } : {}); badge(D.l.filter(fresh).length); }
   async function callback(b) {
     const day = val('l_day'), time = val('l_time'), at = new Date(`${day}T${time}`), l = C.lead, note = val('l_note').trim();
     if (!day || !time || isNaN(at)) return U.msg('Vyber deň a čas.', 'e'); if (at < Date.now() - 6e4) return U.msg('Tento čas už bol. Vyber neskorší.', 'e');
@@ -180,7 +181,7 @@
   async function hide(id) {
     const l = D && D.l.find(x => x.id === id); if (!l || document.querySelector('.mkx')) return; const nm = l.contact_name || 'Bez mena';
     if (!await U.ask('Zmazať dopyt?', `${nm} zmizne zo zoznamu Dopyty. V tabuľke Érdeklődők, na karte zákazníka a v kalendári zostane všetko tak, ako je.`, 'Zmazať')) return;
-    const i = D.l.indexOf(l), draw = () => { if (here()) { const y = scrollY; render(); scrollTo(0, y); } badge(D.l.filter(x => x.state === 'novy' && !x.seen_at).length); };
+    const i = D.l.indexOf(l), draw = () => { if (here()) { const y = scrollY; render(); scrollTo(0, y); } badge(D.l.filter(fresh).length); };
     try { await api('hide', { id }); } catch (e) { return U.toast('Nezmazané: ' + e.message, 1); }
     D.l = D.l.filter(x => x.id !== id); draw(); document.querySelectorAll('.ld-un').forEach(x => x.remove());
     const o = document.createElement('div'); o.className = 'ld-un'; o.setAttribute('role', 'status'); o.innerHTML = `<span>Zmazané: ${esc(nm)}</span><button type="button">Vrátiť</button>`; document.body.appendChild(o); const t = setTimeout(() => o.remove(), 10000);
