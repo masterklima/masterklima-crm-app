@@ -7,14 +7,18 @@
   let R = null; // práve sa diktuje
   const lang = () => { try { return localStorage.getItem('mkMicLang') || 'hu-HU'; } catch { return 'hu-HU'; } };
   const say = (box, t) => { let e = box.querySelector('.mk-mice'); if (!t) { if (e) e.remove(); return; } if (!e) { e = document.createElement('span'); e.className = 'mk-mice'; e.setAttribute('role', 'status'); box.appendChild(e); } e.textContent = t; };
-  function stop() { const r = R; R = null; if (!r) return; r.b.classList.remove('on'); r.b.textContent = 'Diktovať'; try { r.s.stop(); } catch {} }
+  // Android vracia pri dlhom nahrávaní ten istý text opakovane a stále dlhší („ahoj“, „ahoj ako“): predĺžený kus nahradí predošlý
+  const nz = t => t.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+  function join(l) { const o = []; for (const t of l) { const p = o.length ? nz(o[o.length - 1]) : '', n = nz(t); if (p && (n === p || n.startsWith(p + ' '))) o[o.length - 1] = t; else if (!(p && p.startsWith(n + ' '))) o.push(t); } return o.join(' '); }
+  function stop() { const r = R; R = null; if (!r) return; r.b.classList.remove('on'); r.b.textContent = 'Diktovať'; if (!r.ended) try { r.s.stop(); } catch {} }
   function put(r, t) { if (r.last && r.ta.value !== r.v) return; const v = (r.base + (r.base && t && !/\s$/.test(r.base) ? ' ' : '') + t); r.ta.value = r.ta.maxLength > 0 ? v.slice(0, r.ta.maxLength) : v; r.v = r.ta.value; r.ta.dispatchEvent(new Event('input', { bubbles: true })); r.ta.scrollTop = r.ta.scrollHeight; }
   function start(b, box) {
     const ta = box.querySelector('textarea'); if (!SR) return say(box, 'Tento prehliadač diktovanie nepodporuje. Skús to v aplikácii v telefóne.'); say(box, '');
-    const s = new SR(), r = R = { s, b, ta, base: ta.value, empty: 0 }; s.lang = lang(); s.interimResults = true; s.continuous = false; s.maxAlternatives = 1; let got = '';
-    s.onresult = e => { got = [...e.results].map(x => x[0].transcript.trim()).filter(Boolean).join(' '); if (R === r || r.last) put(r, got); };
+    const s = new SR(), r = R = { s, b, ta, base: ta.value }; s.lang = lang(); s.interimResults = true; s.continuous = true; s.maxAlternatives = 1; let got = '';
+    s.onresult = e => { got = join([...e.results].map(x => x[0].transcript.trim()).filter(Boolean)); if (R === r || r.last) put(r, got); };
     s.onerror = e => { if (e.error === 'no-speech' || e.error === 'aborted') return; if (R === r) stop(); say(box, e.error === 'not-allowed' || e.error === 'service-not-allowed' ? 'Aplikácia nemá povolený mikrofón. Povoľ ho v nastaveniach telefónu a skús znova.' : e.error === 'network' ? 'Na diktovanie treba internet.' : 'Diktovanie sa prerušilo, skús znova.'); };
-    s.onend = () => { r.base = ta.value; r.empty = got ? 0 : r.empty + 1; got = ''; if (R !== r) return; if (!ta.isConnected || r.empty > 3) return stop(); try { s.start(); } catch { stop(); } }; // po pauze pokračuje, kým to nevypneš
+    // Jedno ťuknutie = jedno nahrávanie, pauzy znesie telefón sám. Samo sa už nespúšťa znova: každé spustenie a zastavenie telefón ohlási pípnutím (Tamás, 2026-12-31).
+    s.onend = () => { if (R !== r) return; r.ended = true; stop(); try { navigator.vibrate && navigator.vibrate(120); } catch {} if (!box.querySelector('.mk-mice')) say(box, got ? 'Nahrávanie skončilo. Ťukni znova a pokračuj, text sa pridá na koniec.' : 'Nič som nepočul. Ťukni a skús znova.'); };
     try { s.start(); b.classList.add('on'); b.textContent = 'Počúvam – ťukni a skončí'; } catch { stop(); say(box, 'Diktovanie sa nepodarilo spustiť.'); }
   }
   document.addEventListener('click', e => {
