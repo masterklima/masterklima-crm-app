@@ -116,7 +116,7 @@
     crmUnits:         json => { const b = J(json); const ro = /^(list|for_job|portal_requests|fgas_log)$/.test(b.action || '') || (b.action === 'portal_token' && !b.create && !b.revoke); return { fn: 'crm-units', body: b, read: ro, write: ro ? null : 'units', key: ro ? 'units:' + JSON.stringify(b) : undefined }; },
   };
   // technici + spoločný pracovný list (crm-tech), dokumenty (crm-docs)
-  MAP.crmTech = json => { const b = J(json), a = b.action; if (/^(event_(get|save|del|kind|state)|quote_(get|save|send)|cal_(texts|search))$/.test(a)) return { fn: 'crm-ev', body: b, read: false, write: null }; const ro = /^(me|calendar|cals|open|event_sheet|event_extra|event_inv|sheet|card)$/.test(a) || (a === 'version' && !b.pdf) || (/^(stock|problem)$/.test(a) && !b.op);
+  MAP.crmTech = json => { const b = J(json), a = b.action; if (/^(event_(get|save|del|kind|state)|quote_(get|save|send)|cal_(texts|search)|today_sent)$/.test(a)) return { fn: 'crm-ev', body: b, read: false, write: null }; const ro = /^(me|calendar|cals|open|event_sheet|event_extra|event_inv|sheet|card)$/.test(a) || (a === 'version' && !b.pdf) || (/^(stock|problem)$/.test(a) && !b.op);
     const wr = { save: 'protocol', photo_add: 'photo', photo_del: 'delete', serial_fix: 'units', event_new: 'list', event_note: 'list' }[a] || (/^(stock|problem)$/.test(a) && b.op ? 'list' : null);
     return { fn: 'crm-tech', body: b, read: ro, write: wr, key: ro ? (a === 'open' ? 'tsheet-ev:' + b.id : a === 'sheet' ? 'tsheet:' + b.job_id : 'tech:' + JSON.stringify(b)) : undefined }; };
   MAP.crmDocGenerate = id => ({ fn: 'crm-docs', body: { action: 'generate', job_id: id } });
@@ -137,9 +137,32 @@
     teams.sort((a, b) => /^Tím/.test(b.name) - /^Tím/.test(a.name));
     return JSON.stringify({ events: d.events.map(e => ({ id: e.id, calendarId: e.cal, team: e.team, color: e.color, title: e.title || '', author: e.author, description: noNote(e.description), location: e.location, start: e.start, end: e.end, allDay: e.allDay, job: e.job, mk: mk[e.id] })), teams, missing: [], synced_at: d.synced_at });
   }
+  /* Dnešné obhliadky, na ktoré už odišla ponuka: v kalendári sú iba dnes zbalené do jedného riadku, zajtra je deň zasa celý (Tamás, 2026-12-31). */
+  const VY = { at: 0, day: '', l: [], sent: new Map(), mailAt: 0, show: false, n: 0 }, vyDay = () => new Date().toLocaleDateString('sv-SE'), vyKey = m => { let [u, d] = String(m || '').toLowerCase().split('@'); if (!d) return ''; if (d === 'googlemail.com') d = 'gmail.com'; if (d === 'gmail.com') u = u.split('+')[0].replace(/\./g, ''); return u + '@' + d; };
+  const vyHid = () => new Set(VY.l.filter(x => x.hide || x.mails.some(m => (VY.sent.get(m) || 0) >= x.from)).map(x => x.id));
+  async function vyLoad(){
+    const d = vyDay(); if (VY.day !== d) Object.assign(VY, { at: 0, day: d, l: [], sent: new Map(), mailAt: 0, show: false });
+    if (Date.now() - VY.at < 30000) return; const r = J(await call('crmTech', [JSON.stringify({ action: 'today_sent' })])); if (r.l && r.day === d) { VY.l = r.l; VY.at = Date.now(); }
+    // stav z Gmailu prichádza raz za hodinu, preto sa na dnešné odoslané ponuky pozrieme aj priamo
+    if (Date.now() - VY.mailAt < 120000 || !VY.l.some(x => !x.hide && x.mails.length)) return; VY.mailAt = Date.now();
+    mailApi({ action: 'mail_list', q: 'in:sent newer_than:1d {subject:ponuka subject:árajánlat}' }).then(t => { const m = J(t), a = vyHid().size; (m.threads || []).forEach(x => (x.emails || []).forEach(e => { const k = vyKey(e); VY.sent.set(k, Math.max(VY.sent.get(k) || 0, x.date || 0)); }));
+      if (vyHid().size > a && vyFree()) window.__calFresh(); }).catch(() => {});
+  }
+  const vyFree = () => window.__cur === 'cal' && window.__calFresh && !document.body.classList.contains('detail') && !document.querySelector('.mc-ev.open,.ef,.mke,.mkx');
+  /** Riadok „vybavené obhliadky“ v dnešnom dni: panel mesiaca, agenda, týždeň, deň. */
+  function vyLine(){
+    const main = document.querySelector('main'); if (!main) return; const css = document.createElement('style'); css.textContent = '.mk-vyb{display:flex;width:100%;align-items:center;gap:8px;min-height:44px;padding:8px 14px;border:0;border-bottom:1px solid var(--line,#ddd);background:none;color:var(--mute,#666);font:500 14px Inter,system-ui,sans-serif;text-align:left;cursor:pointer;box-sizing:border-box}.mk-vyb b{color:#17683a}.mk-vyb u{margin-left:auto;text-underline-offset:3px}'; document.head.appendChild(css);
+    const put = () => { const old = main.querySelectorAll('.mk-vyb'); if (!VY.n || VY.day !== vyDay()) { old.forEach(x => x.remove()); return; }
+      const sel = main.querySelector('.mc-d.sel'), pn = main.querySelector('.mc-panel'), H = [[!main.querySelector('.ag-d.today') && main.querySelector('[data-kagprev]'), 'afterend', main], [sel && sel.dataset.mday === VY.day && pn && pn.querySelector('.mc-ph'), 'afterend', pn], [main.querySelector('.ag-d.today'), 'afterend', main.querySelector('.ag-d.today') && main.querySelector('.ag-d.today').parentNode], [main.querySelector('section.day.today > h3'), 'afterend', main], [/^Dnes/.test((main.querySelector('.dv-bar h2') || {}).textContent || '') && main.querySelector('.dv'), 'beforebegin', main]];
+      const tx = `${VY.n}|${VY.show}`; H.forEach(([a, w, box]) => { if (!a) return; const nx = w === 'afterend' ? a.nextElementSibling : a.previousElementSibling; if (nx && nx.classList.contains('mk-vyb')) { if (nx.dataset.k === tx) return; nx.remove(); }
+        const b = document.createElement('button'); b.type = 'button'; b.className = 'mk-vyb'; b.dataset.k = tx; b.innerHTML = `<b>✓</b> ${a.dataset.kagprev !== undefined ? 'Dnes: ' : ''}${VY.n} ${VY.n === 1 ? 'vybavená obhliadka' : VY.n < 5 ? 'vybavené obhliadky' : 'vybavených obhliadok'}<u>${VY.show ? 'Skryť' : 'Zobraziť'}</u>`; b.onclick = e => { e.stopPropagation(); VY.show = !VY.show; window.__calFresh && window.__calFresh(); }; a.insertAdjacentElement(w, b); }); };
+    new MutationObserver(put).observe(main, { childList: true, subtree: true }); put();
+    // návrat z Gmailu: práve odoslaná ponuka sa zbalí hneď
+    let away = 0; document.addEventListener('visibilitychange', () => { if (document.hidden) { away = Date.now(); return; } if (!away || Date.now() - away < 5000 || !VY.l.length || !vyFree()) return; VY.at = VY.mailAt = 0; const a = vyHid().size; vyLoad().then(() => { if (vyHid().size !== a && vyFree()) window.__calFresh(); }).catch(() => {}); });
+  }
   async function run(name, args){
     if (name === 'crmCalendar' && techTeam) return techCalendar(args[0], args[1]);
-    if (name === 'crmCalendar') { const [tx, mk, jt] = await Promise.all([call(name, args), marks(args[0], args[1]), call('crmTech', [JSON.stringify({ action: 'calendar', start: args[0], days: args[1] })]).catch(() => '{}')]), d = JSON.parse(tx), jm = {}; (JSON.parse(jt).events || []).forEach(e => { if (e.job) jm[e.id] = e.job; }); (d.events || []).forEach(e => { ((window.__mkEvs = window.__mkEvs || {})[e.id] = window.__mkEvs[e.id] || {})[e.start] = e; if (e.calendarId === 'sajat-tamas' && e.description) { e.title = noNote(e.description) || e.title; e.description = ''; } if (jm[e.id]) e.job = jm[e.id]; if (mk[e.id]) e.mk = mk[e.id]; }); const PV = 'sajat-tamas', pn = ((JSON.parse(jt).cals || []).find(c => c.id === PV) || {}).name || ((d.events || []).find(e => e.calendarId === PV) || {}).team || ''; /* názov vlastného kalendára dáva server až po prihlásení */ (d.events || []).forEach(e => { if (e.calendarId === PV) e.team = pn; }); if (d.teams) d.teams = d.teams.filter(t => t.name === pn || !/^Obhliadky \/ servis/.test(t.name)); if (d.teams) ['Tím 1', 'Starý pracovný kalendár', pn].filter(Boolean).forEach(n => { if (!d.teams.find(t => t.name === n)) d.teams.push({ name: n }); }); (d.teams || []).forEach(t => { t.color = t.name === pn ? '#A0DDE0' : TEAM_COL[t.name] || t.color; }); (d.events || []).forEach(e => { e.description = noNote(e.description); }); return JSON.stringify(d); }
+    if (name === 'crmCalendar') { const td = vyDay(), vy = args[0] <= td && new Date(+new Date(args[0] + 'T12:00:00') + args[1] * 864e5).toLocaleDateString('sv-SE') > td, [tx, mk, jt] = await Promise.all([call(name, args), marks(args[0], args[1]), call('crmTech', [JSON.stringify({ action: 'calendar', start: args[0], days: args[1] })]).catch(() => '{}'), vy && Promise.race([vyLoad(), new Promise(r => setTimeout(r, 4000))]).catch(() => {})]), d = JSON.parse(tx), jm = {}; (JSON.parse(jt).events || []).forEach(e => { if (e.job) jm[e.id] = e.job; }); (d.events || []).forEach(e => { ((window.__mkEvs = window.__mkEvs || {})[e.id] = window.__mkEvs[e.id] || {})[e.start] = e; if (e.calendarId === 'sajat-tamas' && e.description) { e.title = noNote(e.description) || e.title; e.description = ''; } if (jm[e.id]) e.job = jm[e.id]; if (mk[e.id]) e.mk = mk[e.id]; }); const PV = 'sajat-tamas', pn = ((JSON.parse(jt).cals || []).find(c => c.id === PV) || {}).name || ((d.events || []).find(e => e.calendarId === PV) || {}).team || ''; /* názov vlastného kalendára dáva server až po prihlásení */ (d.events || []).forEach(e => { if (e.calendarId === PV) e.team = pn; }); if (d.teams) d.teams = d.teams.filter(t => t.name === pn || !/^Obhliadky \/ servis/.test(t.name)); if (d.teams) ['Tím 1', 'Starý pracovný kalendár', pn].filter(Boolean).forEach(n => { if (!d.teams.find(t => t.name === n)) d.teams.push({ name: n }); }); (d.teams || []).forEach(t => { t.color = t.name === pn ? '#A0DDE0' : TEAM_COL[t.name] || t.color; }); (d.events || []).forEach(e => { e.description = noNote(e.description); }); if (vy && d.events) { const h = vyHid(), on = e => h.has(e.id) && new Date(e.start).toLocaleDateString('sv-SE') === td; VY.n = new Set(d.events.filter(on).map(e => e.id)).size; if (!VY.show) d.events = d.events.filter(e => !on(e)); } return JSON.stringify(d); }
     if (name === 'crmList') { const tx = await call(name, args); if (/^\s*\{\s*"customer"/.test(tx)) try { const d = JSON.parse(tx); if (d.jobs) window.__mkCard = d; } catch {} return tx; }
     return call(name, args);
   }
@@ -248,7 +271,7 @@
     prefetch();
     while (!window.MKTech || !document.querySelector('main')) await new Promise(r => setTimeout(r, 30));
     if (isTech) window.MKTech.startTech(as ? Object.assign({}, me, { name: 'Náhľad technika – ' + as }) : me, as);
-    userMenu(me, as); watchVersion(); if (!isTech) { watchHealth(); calHome(); }
+    userMenu(me, as); watchVersion(); if (!isTech) { watchHealth(); calHome(); vyLine(); }
     const oe = window.onerror; window.onerror = (m, ...a) => /ResizeObserver/.test(String(m)) ? true : oe ? oe(m, ...a) : false; // neškodné hlásenie prehliadača neukazujeme
   }
   /* ---------- Upozornenia pre kanceláriu: keď sa niečo na pozadí pokazí, ukáže sa hore červený pás ---------- */
@@ -287,14 +310,14 @@
     const go = window.__go; if (!go) return;
     window.__go = k => go(k === 'dash' && window.event && window.event.type === 'popstate' ? 'cal' : k);
     // po dlhšej prestávke (10 min) sa aplikácia otvorí znova na kalendári; rozrobená práca ostane tak, ako bola
-    let hid = 0; document.addEventListener('visibilitychange', () => { if (document.hidden) { hid = Date.now(); return; } const f = document.activeElement; if (!hid || Date.now() - hid < 6e5 || window.__cur === 'cal' || document.body.classList.contains('detail') || document.querySelector('.ef,.mke,.mkx') || (f && /INPUT|TEXTAREA|SELECT/.test(f.tagName) && f.value)) return; go('cal'); });
+    let hid = 0; document.addEventListener('visibilitychange', () => { if (document.hidden) { hid = Date.now(); return; } const f = document.activeElement; if (!hid || Date.now() - hid < 6e5 || (window.__cur === 'cal' && VY.day === vyDay()) || document.body.classList.contains('detail') || document.querySelector('.ef,.mke,.mkx') || (f && /INPUT|TEXTAREA|SELECT/.test(f.tagName) && f.value)) return; if (window.__cur === 'cal') { window.__calFresh && window.__calFresh(); return; } go('cal'); });
     window.__mkHome = () => {
       if (window.__lbSkip || window.__cur !== 'cal' || document.querySelector('.ef') || document.body.classList.contains('detail')) return false;
       const x = document.querySelector('.mc-panel [data-mclose]'); if (x) { x.click(); history.pushState({ mk: Date.now() }, ''); } return true;
     };
   }
   /* ---------- Nová verzia + odhlásenie ---------- */
-  const VER = window.__mkVer = '2026-12-31.102';
+  const VER = window.__mkVer = '2026-12-31.103';
   async function checkVersion(force){
     try { const v = (await (await fetch('version.json?' + Date.now(), { cache: 'no-store' })).json()).v; if (v === VER) return false;
       let b = document.getElementById('mkVer'); if (!b){ b = document.createElement('button'); b.id = 'mkVer'; b.type = 'button'; b.textContent = 'Nová verzia – ťukni a obnov'; b.style.cssText = 'position:fixed;left:50%;transform:translateX(-50%);top:calc(8px + env(safe-area-inset-top));z-index:9998;background:#17683a;color:#fff;border:0;border-radius:24px;padding:12px 18px;font:600 15px Inter,system-ui,sans-serif;box-shadow:0 4px 14px #0005;cursor:pointer'; b.onclick = window.__mkReload; document.body.appendChild(b); } return true;
