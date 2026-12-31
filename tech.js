@@ -19,7 +19,7 @@
   const hm = s => new Date(s).toLocaleTimeString('sk-SK', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Bratislava' });
   const mins = s => { const [h, m] = hm(s).split(':').map(Number); return h * 60 + m; };
   const plain = s => String(s || '').replace(/<br\s*\/?>/gi, '\n').replace(/<\/(p|div|li)>/gi, '\n').replace(/<[^>]+>/g, '').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/\n*BC2-[\s\S]*$/, '').trim();
-  const phones = t => [...new Set((String(t || '').replace(/[\s\/\-]/g, '').match(/(?:\+421|00421|0)9\d{8}/g) || []).map(p => '+421' + p.slice(-9)))];
+  const phones = t => { const x = String(t || ''); return [...new Set([...(x.replace(/[\s\/\-]/g, '').match(/(?:\+421|00421|0)9\d{8}/g) || []).map(p => '+421' + p.slice(-9)), ...(x.match(/\+(?!421)[1-9]\d(?:[ \/-]?\d){7,11}(?!\d)/g) || []).map(p => p.replace(/[^\d+]/g, ''))])]; }; // aj zahraničné číslo, ak má predvoľbu
   const telF = p => String(p || '').replace(/^\+421(\d{3})(\d{3})(\d{3})$/, '0$1 $2 $3');
   const link = t => esc(t).replace(/(https?:\/\/[^\s<]+)/g, '<a href="$1" target="_blank" rel="noopener">$1</a>');
   const mapUrl = q => 'https://www.google.com/maps/dir/?api=1&destination=' + encodeURIComponent(q);
