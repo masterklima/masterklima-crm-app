@@ -119,6 +119,7 @@
   MAP.crmTech = json => { const b = J(json), a = b.action; if (/^(event_(get|save|del|kind|state)|quote_(get|save|send)|cal_(texts|search)|today_sent)$/.test(a)) return { fn: 'crm-ev', body: b, read: false, write: null }; const ro = /^(me|calendar|cals|open|event_sheet|event_extra|event_inv|sheet|card)$/.test(a) || (a === 'version' && !b.pdf) || (/^(stock|problem)$/.test(a) && !b.op);
     const wr = { save: 'protocol', photo_add: 'photo', photo_del: 'delete', serial_fix: 'units', event_new: 'list', event_note: 'list' }[a] || (/^(stock|problem)$/.test(a) && b.op ? 'list' : null);
     return { fn: 'crm-tech', body: b, read: ro, write: wr, key: ro ? (a === 'open' ? 'tsheet-ev:' + b.id : a === 'sheet' ? 'tsheet:' + b.job_id : 'tech:' + JSON.stringify(b)) : undefined }; };
+  MAP.crmLeads = json => { const b = J(json), ro = /^(list|detail)$/.test(b.action); return { fn: 'crm-leads', body: b, read: ro, write: null, key: ro ? 'leads:' + (b.id || 'l') : undefined }; };
   MAP.crmDocGenerate = id => ({ fn: 'crm-docs', body: { action: 'generate', job_id: id } });
   MAP.crmDocUrl = json => ({ fn: 'crm-docs', body: Object.assign(J(json), { action: 'doc_url' }) });
 
@@ -163,6 +164,7 @@
   async function run(name, args){
     if (name === 'crmCalendar' && techTeam) return techCalendar(args[0], args[1]);
     if (name === 'crmCalendar') { const td = vyDay(), vy = args[0] <= td && new Date(+new Date(args[0] + 'T12:00:00') + args[1] * 864e5).toLocaleDateString('sv-SE') > td, [tx, mk, jt] = await Promise.all([call(name, args), marks(args[0], args[1]), call('crmTech', [JSON.stringify({ action: 'calendar', start: args[0], days: args[1] })]).catch(() => '{}'), vy && Promise.race([vyLoad(), new Promise(r => setTimeout(r, 4000))]).catch(() => {})]), d = JSON.parse(tx), jm = {}; (JSON.parse(jt).events || []).forEach(e => { if (e.job) jm[e.id] = e.job; }); (d.events || []).forEach(e => { ((window.__mkEvs = window.__mkEvs || {})[e.id] = window.__mkEvs[e.id] || {})[e.start] = e; if (e.calendarId === 'sajat-tamas' && e.description) { e.title = noNote(e.description) || e.title; e.description = ''; } if (jm[e.id]) e.job = jm[e.id]; if (mk[e.id]) e.mk = mk[e.id]; }); const PV = 'sajat-tamas', pn = ((JSON.parse(jt).cals || []).find(c => c.id === PV) || {}).name || ((d.events || []).find(e => e.calendarId === PV) || {}).team || ''; /* názov vlastného kalendára dáva server až po prihlásení */ (d.events || []).forEach(e => { if (e.calendarId === PV) e.team = pn; }); if (d.teams) d.teams = d.teams.filter(t => t.name === pn || !/^Obhliadky \/ servis/.test(t.name)); if (d.teams) ['Tím 1', 'Starý pracovný kalendár', pn].filter(Boolean).forEach(n => { if (!d.teams.find(t => t.name === n)) d.teams.push({ name: n }); }); (d.teams || []).forEach(t => { t.color = t.name === pn ? '#A0DDE0' : TEAM_COL[t.name] || t.color; }); (d.events || []).forEach(e => { e.description = noNote(e.description); }); if (vy && d.events) { const h = vyHid(), on = e => h.has(e.id) && new Date(e.start).toLocaleDateString('sv-SE') === td; VY.n = new Set(d.events.filter(on).map(e => e.id)).size; if (!VY.show) d.events = d.events.filter(e => !on(e)); } return JSON.stringify(d); }
+    if (name === 'crmList' && window.MKLeads && /"pipeline"/.test(args[0] || '')) return '[]'; // Dopyty kreslí leads.js
     if (name === 'crmList') { const tx = await call(name, args); if (/^\s*\{\s*"customer"/.test(tx)) try { const d = JSON.parse(tx); if (d.jobs) window.__mkCard = d; } catch {} return tx; }
     return call(name, args);
   }
@@ -271,7 +273,7 @@
     prefetch();
     while (!window.MKTech || !document.querySelector('main')) await new Promise(r => setTimeout(r, 30));
     if (isTech) window.MKTech.startTech(as ? Object.assign({}, me, { name: 'Náhľad technika – ' + as }) : me, as);
-    userMenu(me, as); watchVersion(); if (!isTech) { watchHealth(); calHome(); vyLine(); }
+    userMenu(me, as); watchVersion(); if (!isTech) { watchHealth(); calHome(); vyLine(); for (const f of ['mic.js', 'leads.js']) { const x = document.createElement('script'); x.src = f; x.async = false; document.body.appendChild(x); } }
     const oe = window.onerror; window.onerror = (m, ...a) => /ResizeObserver/.test(String(m)) ? true : oe ? oe(m, ...a) : false; // neškodné hlásenie prehliadača neukazujeme
   }
   /* ---------- Upozornenia pre kanceláriu: keď sa niečo na pozadí pokazí, ukáže sa hore červený pás ---------- */
@@ -317,13 +319,13 @@
     };
   }
   /* ---------- Nová verzia + odhlásenie ---------- */
-  const VER = window.__mkVer = '2026-12-31.103';
+  const VER = window.__mkVer = '2026-12-31.104';
   async function checkVersion(force){
     try { const v = (await (await fetch('version.json?' + Date.now(), { cache: 'no-store' })).json()).v; if (v === VER) return false;
       let b = document.getElementById('mkVer'); if (!b){ b = document.createElement('button'); b.id = 'mkVer'; b.type = 'button'; b.textContent = 'Nová verzia – ťukni a obnov'; b.style.cssText = 'position:fixed;left:50%;transform:translateX(-50%);top:calc(8px + env(safe-area-inset-top));z-index:9998;background:#17683a;color:#fff;border:0;border-radius:24px;padding:12px 18px;font:600 15px Inter,system-ui,sans-serif;box-shadow:0 4px 14px #0005;cursor:pointer'; b.onclick = window.__mkReload; document.body.appendChild(b); } return true;
     } catch { return false; }
   }
-  window.__mkReload = async () => { try { await Promise.all(['./', 'index.html', 'app.js', 'tech.js', 'edit.js?5', 'config.js', 'sw.js'].map(u => fetch(u, { cache: 'reload' }))); } catch {} location.reload(); };
+  window.__mkReload = async () => { try { await Promise.all(['./', 'index.html', 'app.js', 'tech.js', 'edit.js?5', 'leads.js', 'mic.js', 'config.js', 'sw.js'].map(u => fetch(u, { cache: 'reload' }))); } catch {} location.reload(); };
   // „Kto je prihlásený“: zariadenie sa ohlási pri štarte a potom najviac raz za 4 minúty, kým je aplikácia na obrazovke
   const DEV = (() => { const u = navigator.userAgent, o = /iPhone/.test(u) ? 'iPhone' : /iPad/.test(u) ? 'iPad' : /Android/.test(u) ? 'Android' : /Windows/.test(u) ? 'Windows' : /Mac OS/.test(u) ? 'Mac' : 'Iné zariadenie'; return o + (matchMedia('(display-mode: standalone)').matches ? ' · aplikácia' : ' · prehliadač'); })();
   let pingAt = 0;
